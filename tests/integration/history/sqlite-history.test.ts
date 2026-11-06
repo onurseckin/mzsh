@@ -7,6 +7,8 @@ import { SqliteHistory } from '../../../src/infrastructure/history-sqlite';
 import { ReviewedPlanApplicationService } from '../../../src/application/apply-reviewed-plan';
 
 const fixtures: string[] = [];
+const recentDate = new Date(Date.now() - 60_000);
+const recentIso = recentDate.toISOString();
 
 function fixture(): string {
   const parent = join(import.meta.dir, '.fixtures');
@@ -27,10 +29,10 @@ function record(planId: string): HistoryRecord {
     snapshot: {
       kind: 'managed-state',
       id: '7f0b4527-2590-4c25-864d-57d484979f11',
-      capturedAt: '2026-08-27T00:00:00.000Z',
+      capturedAt: recentIso,
       targets: [{ name: 'managed-loader', state: 'file' }],
     },
-    occurredAt: '2026-08-27T00:00:00.000Z',
+    occurredAt: recentIso,
   };
 }
 
@@ -47,7 +49,7 @@ describe('SQLite history', () => {
       action: 'bootstrap',
       targetNames: ['managed-loader'],
       fingerprint: 'a'.repeat(64),
-      now: new Date('2026-08-27T00:00:00.000Z'),
+      now: recentDate,
     });
     const safeRecord = record(plan.id);
     Object.defineProperty(safeRecord, 'unpersistedEnvironmentValue', { value: 'not-recorded' });
@@ -86,7 +88,7 @@ describe('SQLite history', () => {
       action: 'bootstrap',
       targetNames: ['managed-loader'],
       fingerprint: 'a'.repeat(64),
-      now: new Date('2026-08-27T00:00:00.000Z'),
+      now: recentDate,
     });
     const service = new ReviewedPlanApplicationService(history, history);
     const events: string[] = [];
@@ -97,7 +99,7 @@ describe('SQLite history', () => {
       confirmation: 'APPLY',
       action: 'bootstrap',
       fingerprint: plan.fingerprint,
-      now: new Date('2026-08-27T00:00:00.000Z'),
+      now: recentDate,
       snapshot: () => {
         events.push('snapshot');
         return record(plan.id).snapshot;
@@ -126,7 +128,7 @@ describe('SQLite history', () => {
         confirmation: 'APPLY',
         action: 'bootstrap',
         fingerprint: plan.fingerprint,
-        now: new Date('2026-08-27T00:00:00.000Z'),
+        now: recentDate,
         snapshot: () => record(plan.id).snapshot,
         execute: () => {
           replayed = true;
@@ -146,7 +148,7 @@ describe('SQLite history', () => {
       action: 'bootstrap',
       targetNames: ['managed-loader'],
       fingerprint: 'a'.repeat(64),
-      now: new Date('2026-08-27T00:00:00.000Z'),
+      now: recentDate,
     });
     const requests = [
       new ReviewedPlanApplicationService(primary, primary),
@@ -162,7 +164,7 @@ describe('SQLite history', () => {
           confirmation: 'APPLY',
           action: 'bootstrap',
           fingerprint: plan.fingerprint,
-          now: new Date('2026-08-27T00:00:00.000Z'),
+          now: recentDate,
           snapshot: () => record(plan.id).snapshot,
           execute: () => {
             executions += 1;
@@ -188,7 +190,7 @@ describe('SQLite history', () => {
       action: 'update',
       targetNames: ['managed-current'],
       fingerprint: 'b'.repeat(64),
-      now: new Date('2026-08-27T00:00:00.000Z'),
+      now: recentDate,
     });
     history.save(plan);
     const service = new ReviewedPlanApplicationService(history, history);
@@ -199,7 +201,7 @@ describe('SQLite history', () => {
         confirmation: 'APPLY',
         action: 'update',
         fingerprint: plan.fingerprint,
-        now: new Date('2026-08-27T00:00:00.000Z'),
+        now: recentDate,
         snapshot: () => ({
           ...record(plan.id).snapshot,
           targets: [{ name: 'managed-current' as const, state: 'symlink' as const }],
