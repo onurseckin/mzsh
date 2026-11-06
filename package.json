@@ -4,6 +4,7 @@
   "private": false,
   "bin": {
     "agyp": "./bin/agyp.ts",
+    "claudep": "./bin/claudep.ts",
     "mzsh": "./bin/run-standalone.ts"
   },
   "type": "commonjs",
@@ -14,6 +15,8 @@
     "build:ts": "tsc --noEmit",
     "build:agyp": "bun build --compile bin/agyp.ts --outfile dist/agyp",
     "install:agyp": "bun run build:agyp && install -m 755 dist/agyp \"$HOME/.local/bin/agyp\"",
+    "build:claudep": "bun build --compile bin/claudep.ts --outfile dist/claudep",
+    "install:claudep": "bun run build:claudep && install -m 755 dist/claudep \"$HOME/.local/bin/claudep\"",
     "clean": "rm -rf dist lib",
     "prebuild": "bun run clean",
     "inst": "./install.sh",

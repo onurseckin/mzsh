@@ -32,9 +32,9 @@ the sentinel, allowing a corrected retry. A successful load publishes
 order. Its successful module trace is: `observability`, `path`,
 `safety-shims`, `macports`, `homebrew`, `bun`, `nvm`, `rust`, `android`,
 `runtime-paths`, `completion-directories`, `oh-my-zsh`, `completion`,
-`prompt-vi`, `aliases`, `search`, `history`, `dburl`, `ports-manager`, and
-`private`. PATH finalizes exactly once after `completion-directories`, before
-the framework. The private module is last.
+`prompt-vi`, `aliases`, `search`, `history`, `dburl`, `ports-manager`, `agyp`,
+`claudep`, and `private`. PATH finalizes exactly once after
+`completion-directories`, before the framework. The private module is last.
 
 `login-manifest.zsh` deliberately uses the strict subset `observability`,
 `path`, `safety-shims`, `macports`, `homebrew`, `bun`, `rust`, `android`, and

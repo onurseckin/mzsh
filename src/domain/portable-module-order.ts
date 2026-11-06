@@ -19,6 +19,7 @@ export const PORTABLE_INTERACTIVE_MODULE_ORDER = [
   'dburl',
   'ports-manager',
   'agyp',
+  'claudep',
   'private',
 ] as const;
 

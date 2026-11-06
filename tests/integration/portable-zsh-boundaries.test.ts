@@ -335,6 +335,8 @@ describe('portable Zsh boundaries and private state', () => {
       'modules/history.zsh',
       'modules/dburl.zsh',
       'modules/ports-manager.zsh',
+      'modules/agyp.zsh',
+      'modules/claudep.zsh',
       'loaders/zshenv.zsh',
       'loaders/zprofile.zsh',
       'loaders/zshrc.zsh',
@@ -346,5 +348,35 @@ describe('portable Zsh boundaries and private state', () => {
         /(?:sk-[A-Za-z0-9_-]{12,}|ghp_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|tsec_[A-Za-z0-9_-]{12,})/
       );
     }
+  });
+
+  test('loads claudep and claude shell functions in interactive shells', () => {
+    const fixture = createFixture();
+    makeDirectory(fixture, 'home');
+    makeDirectory(fixture, 'system');
+
+    const script = [
+      'function compinit() { return 0 }',
+      'source "$MZSH_ZSHRC" || exit 1',
+      'print -r -- "CLAUDEP_FN=${+functions[claudep]}"',
+      'print -r -- "CLAUDE_FN=${+functions[claude]}"',
+    ].join('\n');
+    const result = Bun.spawnSync([zshPath, '-dfic', script], {
+      cwd: fixture,
+      env: {
+        ...portableEnvironment(),
+        HOME: join(fixture, 'home'),
+        PATH: `${join(fixture, 'system')}:/usr/bin:/bin`,
+        MZSH_ZSHRC: join(repositoryRoot, 'portable', 'zsh', 'loaders', 'zshrc.zsh'),
+        MZSH_OH_MY_ZSH_ROOT: '',
+        MZSH_PRIVATE_ZSH: join(fixture, 'missing-private.zsh'),
+      },
+      stdout: 'pipe',
+      stderr: 'pipe',
+    });
+
+    expect(result.exitCode).toBe(0);
+    expect(outputOf(result)).toContain('CLAUDEP_FN=1\n');
+    expect(outputOf(result)).toContain('CLAUDE_FN=1\n');
   });
 });

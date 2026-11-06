@@ -5,18 +5,32 @@ export function resolveRealHome(explicitHome?: string): string {
   if (explicitHome !== undefined && explicitHome.trim().length > 0) {
     return explicitHome;
   }
-  const envReal = process.env.AGYP_REAL_HOME;
-  if (envReal !== undefined && envReal.trim().length > 0) {
-    return envReal;
+  const envAgypReal = process.env.AGYP_REAL_HOME;
+  if (envAgypReal !== undefined && envAgypReal.trim().length > 0) {
+    return envAgypReal;
+  }
+  const envClaudepReal = process.env.CLAUDEP_REAL_HOME;
+  if (envClaudepReal !== undefined && envClaudepReal.trim().length > 0) {
+    return envClaudepReal;
   }
   const envHome = process.env.HOME;
   const candidate = envHome !== undefined && envHome.trim().length > 0 ? envHome : homedir();
-  const agypIndex = candidate.indexOf('/.agyp/');
-  if (agypIndex !== -1) {
-    return candidate.slice(0, agypIndex);
+  const markers = ['/.agyp/', '/.claudep/'];
+  let earliestIndex = -1;
+  for (const marker of markers) {
+    const idx = candidate.indexOf(marker);
+    if (idx !== -1 && (earliestIndex === -1 || idx < earliestIndex)) {
+      earliestIndex = idx;
+    }
+  }
+  if (earliestIndex !== -1) {
+    return candidate.slice(0, earliestIndex);
   }
   if (candidate.endsWith('/.agyp')) {
     return candidate.slice(0, candidate.length - '/.agyp'.length);
+  }
+  if (candidate.endsWith('/.claudep')) {
+    return candidate.slice(0, candidate.length - '/.claudep'.length);
   }
   return candidate;
 }
@@ -110,7 +124,7 @@ export class AgypPaths {
    * the vault itself is skipped to keep the farm from nesting into itself.
    */
   public get excludedHomeEntries(): readonly string[] {
-    return ['Library', '.agyp'];
+    return ['Library', '.agyp', '.claudep'];
   }
 
   /**

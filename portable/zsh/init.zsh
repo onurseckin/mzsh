@@ -30,7 +30,7 @@ typeset -a mzsh_init_owned_functions=(
   mzsh_private_mode mzsh_private_owner zvm_after_init n
   _mzsh_history_cleaner_precmd_hook history-cleaner history-reload
   _mzsh_dburl_decode _mzsh_dburl_sensitive_key dburl _mzsh_ports_kill kk kka
-  agyp agy
+  agyp agy claudep claude
 )
 typeset -a mzsh_init_style_contexts=(
   ':omz:plugins:ssh-agent' ':omz:plugins:ssh-agent' ':omz:plugins:ssh-agent' ':omz:plugins:ssh-agent'

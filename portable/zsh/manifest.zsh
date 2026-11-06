@@ -25,6 +25,7 @@ typeset -a mzsh_framework_modules=(
   dburl
   ports-manager
   agyp
+  claudep
   private
 )
 

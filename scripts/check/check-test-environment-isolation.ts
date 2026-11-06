@@ -18,6 +18,10 @@ const BARE_CONSTRUCTIONS = [
   'new AgypPaths()',
   'new AgypService()',
   'new AgypQuotaProbe()',
+  'new ClaudepKeychain()',
+  'new ClaudepPaths()',
+  'new ClaudepService()',
+  'new ClaudepQuotaProbe()',
 ];
 
 /**
@@ -27,6 +31,7 @@ const BARE_CONSTRUCTIONS = [
  */
 const GUARDED_CONSTRUCTIONS: readonly { construction: string; requires: string }[] = [
   { construction: 'new AgypProvisioning(', requires: 'agyBinary' },
+  { construction: 'new ClaudepProvisioning(', requires: 'claudeBinary' },
 ];
 
 const FORBIDDEN_LITERALS = ['/usr/bin/security', "'agy'", 'agy models'];

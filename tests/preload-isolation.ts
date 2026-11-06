@@ -21,8 +21,9 @@ for (const directory of ['Library/Keychains', 'Library/Preferences', '.config', 
 process.env.HOME = sandboxHome;
 process.env.XDG_CONFIG_HOME = join(sandboxHome, '.config');
 process.env.XDG_CACHE_HOME = join(sandboxHome, '.cache');
-// A stray bare `agyp` must refuse the menu, never block a test run on a tty.
+// A stray bare `agyp` or `claudep` must refuse the menu, never block a test run on a tty.
 process.env.AGYP_NO_TUI = '1';
+process.env.CLAUDEP_NO_TUI = '1';
 
 if (realHome !== undefined && process.env.HOME === realHome) {
   throw new Error('test isolation failed: HOME still points at the real home directory');
