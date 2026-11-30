@@ -71,14 +71,6 @@ function writeJsonAtomic(filePath: string, payload: Record<string, unknown>): vo
   chmodSync(filePath, 0o600);
 }
 
-/**
- * Builds and maintains the per-account shadow home (`~/.claudep/accounts/<email>/home`).
- *
- * All accounts share conversations (`~/.claude/projects/`), learned memory
- * (`~/.claude/memory/`), prompt history (`~/.claude/history.jsonl`), settings,
- * skills, agents, commands, rules, and plugins via symlinks into `~/.claude`,
- * while isolating Keychain credentials and `.claude.json` identity per account.
- */
 export class ClaudepShadowHome {
   private readonly paths: ClaudepPaths;
   private readonly keychain: ClaudepKeychain;
@@ -128,6 +120,30 @@ export class ClaudepShadowHome {
     }
   }
 
+  private static pruneExcludedSymlinks(
+    directory: string,
+    isExcluded: (entry: string) => boolean
+  ): void {
+    if (!existsSync(directory)) {
+      return;
+    }
+    let entries: string[];
+    try {
+      entries = readdirSync(directory);
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      if (!isExcluded(entry)) {
+        continue;
+      }
+      const fullPath = join(directory, entry);
+      if (lstatSync(fullPath, { throwIfNoEntry: false })?.isSymbolicLink()) {
+        rmSync(fullPath, { force: true });
+      }
+    }
+  }
+
   private static pruneBrokenSymlinks(directory: string): void {
     if (!existsSync(directory)) {
       return;
@@ -160,6 +176,7 @@ export class ClaudepShadowHome {
 
     mkdirSync(targetClaudeDir, { recursive: true, mode: 0o700 });
     const excluded = new Set(this.paths.excludedClaudeEntries);
+    ClaudepShadowHome.pruneExcludedSymlinks(targetClaudeDir, (entry) => excluded.has(entry));
     ClaudepShadowHome.mirrorDirectory(this.paths.realClaudeDir, targetClaudeDir, (entry) =>
       excluded.has(entry)
     );
@@ -173,23 +190,24 @@ export class ClaudepShadowHome {
     const claudeDir = join(home, '.claude');
 
     mkdirSync(home, { recursive: true, mode: 0o700 });
+    const excludedHome = new Set(this.paths.excludedHomeEntries);
+    const isExcludedHome = (entry: string): boolean =>
+      excludedHome.has(entry) || entry.startsWith('.claude.json');
+    ClaudepShadowHome.pruneExcludedSymlinks(home, isExcludedHome);
+
     mkdirSync(preferencesDir, { recursive: true, mode: 0o700 });
     mkdirSync(keychainsDir, { recursive: true, mode: 0o700 });
     mkdirSync(claudeDir, { recursive: true, mode: 0o700 });
 
-    const excludedHome = new Set(this.paths.excludedHomeEntries);
-    ClaudepShadowHome.mirrorDirectory(
-      this.paths.realHome,
-      home,
-      (entry) => excludedHome.has(entry) || entry.startsWith('.claude.json')
-    );
-
     const excludedLibrary = new Set(this.paths.excludedLibraryEntries);
+    ClaudepShadowHome.pruneExcludedSymlinks(libraryDir, (entry) => excludedLibrary.has(entry));
+    const excludedPrefs = new Set(this.paths.excludedPreferenceEntries);
+    ClaudepShadowHome.pruneExcludedSymlinks(preferencesDir, (entry) => excludedPrefs.has(entry));
+
+    ClaudepShadowHome.mirrorDirectory(this.paths.realHome, home, isExcludedHome);
     ClaudepShadowHome.mirrorDirectory(join(this.paths.realHome, 'Library'), libraryDir, (entry) =>
       excludedLibrary.has(entry)
     );
-
-    const excludedPrefs = new Set(this.paths.excludedPreferenceEntries);
     ClaudepShadowHome.mirrorDirectory(
       join(this.paths.realHome, 'Library', 'Preferences'),
       preferencesDir,
@@ -282,6 +300,24 @@ export class ClaudepShadowHome {
       existsSync(this.paths.shadowClaudeDir(email)) &&
       existsSync(this.paths.shadowClaudeStatePath(email))
     );
+  }
+
+  public staleExcludedSymlinks(email: string): string[] {
+    const home = this.paths.shadowHome(email);
+    if (!existsSync(home)) {
+      return [];
+    }
+    const excludedHome = new Set(this.paths.excludedHomeEntries);
+    const stale: string[] = [];
+    for (const entry of readdirSync(home)) {
+      if (!excludedHome.has(entry) && !entry.startsWith('.claude.json')) {
+        continue;
+      }
+      if (lstatSync(join(home, entry), { throwIfNoEntry: false })?.isSymbolicLink()) {
+        stale.push(entry);
+      }
+    }
+    return stale.sort();
   }
 
   public strayEntries(email: string): string[] {

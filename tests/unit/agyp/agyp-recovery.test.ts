@@ -1,5 +1,13 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
-import { existsSync, mkdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import {
   buildHarness,
@@ -12,7 +20,6 @@ import {
 
 const fakeSignIn = join(import.meta.dir, '..', '..', 'fixtures', 'fake-sign-in.sh');
 
-/** An account adopted through a real sign-in, so both copies exist. */
 async function adopted(): Promise<Harness> {
   const harness = buildHarness(fakeSignIn);
   harness.keychain.createKeychain(harness.paths.realKeychain, fakeHome);
@@ -41,8 +48,6 @@ describe('sign-in backup copies', () => {
 
   test('the store is agyp-owned: owner-only and in no sandbox search list', async () => {
     const { paths, keychain } = await adopted();
-    // Nothing but agyp addresses it, and only by path, so no host-side
-    // keychain event — a re-key, a reset — can ever reach it.
     expect(statSync(paths.backupKeychain).mode & 0o777).toBe(0o600);
     expect(keychain.readSearchList(paths.shadowHome('person@example.com'))).not.toContain(
       paths.backupKeychain
@@ -52,8 +57,6 @@ describe('sign-in backup copies', () => {
   test('use recovers a wiped sandbox from the store even with the login keychain gone', async () => {
     const harness = await adopted();
     const sandboxKeychain = harness.paths.shadowKeychain('person@example.com');
-    // Simulate a host that lost its login keychain and a sandbox that lost
-    // its credential: only the agyp store survives.
     harness.keychain.deleteMirror(harness.paths.realKeychain, 'person@example.com');
     rmSync(sandboxKeychain, { force: true });
 
@@ -76,6 +79,37 @@ describe('sign-in backup copies', () => {
       'restored the sign-in from the agyp store',
     ]);
     expect(parsed.needsRepair).toBeFalse();
+  });
+
+  test('doctor detects and doctor --repair prunes stale excluded symlinks', async () => {
+    const harness = await adopted();
+    const shadowHome = harness.paths.shadowHome('person@example.com');
+    mkdirSync(join(fakeHome, '.claudep'), { recursive: true });
+    mkdirSync(join(fakeHome, '.railwayp'), { recursive: true });
+    symlinkSync(join(fakeHome, '.claudep'), join(shadowHome, '.claudep'));
+    symlinkSync(join(fakeHome, '.railwayp'), join(shadowHome, '.railwayp'));
+
+    const before = await invoke(harness.cli, ['doctor', '--json']);
+    const beforeParsed = JSON.parse(before.out) as {
+      needsRepair: boolean;
+      accounts: { staleExcludedSymlinks: string[] }[];
+    };
+    expect(beforeParsed.needsRepair).toBeTrue();
+    expect(beforeParsed.accounts[0]?.staleExcludedSymlinks).toEqual(['.claudep', '.railwayp']);
+
+    const repaired = await invoke(harness.cli, ['doctor', '--repair', '--json']);
+    const repairedParsed = JSON.parse(repaired.out) as {
+      needsRepair: boolean;
+      repairs: { action: string }[];
+      accounts: { staleExcludedSymlinks: string[] }[];
+    };
+    expect(repairedParsed.needsRepair).toBeFalse();
+    expect(repairedParsed.accounts[0]?.staleExcludedSymlinks).toEqual([]);
+    expect(repairedParsed.repairs.map((step) => step.action)).toContain(
+      'pruned stale excluded symlinks (.claudep, .railwayp)'
+    );
+    expect(lstatSync(join(shadowHome, '.claudep'), { throwIfNoEntry: false })).toBeUndefined();
+    expect(lstatSync(join(shadowHome, '.railwayp'), { throwIfNoEntry: false })).toBeUndefined();
   });
 
   test('doctor --repair completes the store for an account that only had a login copy', async () => {

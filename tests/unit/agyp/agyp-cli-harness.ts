@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { AgypCli } from '../../../src/cli/agyp-cli';
+import { AgypCli } from '../../../src/cli/agyp/agyp-cli';
 import { AgypPaths } from '../../../src/domain/agyp/agyp-paths';
 import { AgypVault } from '../../../src/domain/agyp/agyp-vault';
 import type { LiveSession, QuotaSnapshot } from '../../../src/domain/agyp/agyp-types';
@@ -27,7 +27,6 @@ export function snapshotFor(email: string, remaining: number): QuotaSnapshot {
 export class StubProbe extends AgypQuotaProbe {
   public sessions: LiveSession[] = [];
   public snapshots = new Map<string, QuotaSnapshot>();
-  /** What a watched sign-in session reports; null means it never identified. */
   public watched: QuotaSnapshot | null = null;
 
   public override async watchSignIn(): Promise<QuotaSnapshot | null> {

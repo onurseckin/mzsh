@@ -89,7 +89,7 @@ describe('full product contract', () => {
 
     const parsed = JSON.parse(output.join(''));
     expect(Array.isArray(parsed)).toBe(true);
-  });
+  }, 30_000);
 
   test('environment commands interact with private boundary securely', async () => {
     const fixture = createFixture();

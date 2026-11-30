@@ -18,7 +18,6 @@ export interface AgypCommandSpec {
   argument?: AgypArgumentSpec;
   options: readonly AgypOptionSpec[];
   examples: readonly string[];
-  /** Marks commands that change stored state, so help can warn about them. */
   mutates?: boolean;
 }
 

@@ -20,18 +20,9 @@ export interface ShadowHomeReport {
   keychainCreated: boolean;
   searchListApplied: boolean;
   defaultKeychainApplied: boolean;
-  /** True when an unopenable keychain had to be replaced with a fresh one. */
   keychainRebuilt: boolean;
 }
 
-/**
- * Builds the per-account shadow home.
- *
- * Everything in the real home is mirrored as a symlink so tools invoked inside
- * an agy session still find `.gitconfig`, `.ssh`, `.config` and friends. Only
- * `Library/Keychains` is a real directory, because that is the single thing
- * that has to differ for `agy` to resolve a different Antigravity identity.
- */
 export class AgypShadowHome {
   private readonly paths: AgypPaths;
   private readonly keychain: AgypKeychain;
@@ -50,7 +41,6 @@ export class AgypShadowHome {
         }
         rmSync(linkPath, { force: true });
       } else if (existing) {
-        // A real file or directory here is account-private state; leave it be.
         return false;
       }
       symlinkSync(target, linkPath);
@@ -58,6 +48,34 @@ export class AgypShadowHome {
     } catch {
       return false;
     }
+  }
+
+  private static pruneExcludedSymlinks(
+    targetDirectory: string,
+    excluded: readonly string[]
+  ): number {
+    if (!existsSync(targetDirectory)) {
+      return 0;
+    }
+    let entries: string[];
+    try {
+      entries = readdirSync(targetDirectory);
+    } catch {
+      return 0;
+    }
+    const excludedSet = new Set(excluded);
+    let pruned = 0;
+    for (const entry of entries) {
+      if (!excludedSet.has(entry)) {
+        continue;
+      }
+      const entryPath = join(targetDirectory, entry);
+      if (lstatSync(entryPath, { throwIfNoEntry: false })?.isSymbolicLink()) {
+        rmSync(entryPath, { force: true });
+        pruned += 1;
+      }
+    }
+    return pruned;
   }
 
   private static mirrorDirectory(
@@ -90,13 +108,6 @@ export class AgypShadowHome {
     return created;
   }
 
-  /**
-   * Wires a sandbox home's keychain.
-   *
-   * `Library/Preferences` must already exist: `security` records both the
-   * search list and the default keychain in `com.apple.security.plist` there,
-   * and silently keeps neither when the directory is missing.
-   */
   public static prepareSandbox(
     keychain: AgypKeychain,
     home: string,
@@ -113,46 +124,26 @@ export class AgypShadowHome {
 
     const keychainCreated = keychain.createKeychain(keychainPath, home);
 
-    // Open it before anything else touches it. Changing a locked keychain's
-    // settings makes macOS ask for its password, which is the one thing this
-    // code exists to never do; a keychain locked since the last restart is the
-    // normal case, not the exception.
     let keychainRebuilt = false;
     if (!keychain.unlockKeychain(keychainPath)) {
-      // It will not open with the password it was created with: something
-      // re-keyed it. Left in place, every read would raise a prompt the user
-      // cannot answer. Replace it and let the caller restore the credential.
       rmSync(keychainPath, { force: true });
       keychain.createKeychain(keychainPath, home);
       keychain.unlockKeychain(keychainPath);
       keychainRebuilt = true;
     }
-    // Applied on every call, not just creation: keychains made before this was
-    // in place still carry the auto-locking default.
     keychain.disableAutoLock(keychainPath);
 
-    // security creates keychains world-readable and this file holds a refresh
-    // token. Narrowed after the rebuild branch, so it covers whichever file
-    // exists at this point rather than one that may just have been replaced.
     try {
       chmodSync(keychainPath, 0o600);
     } catch {
-      // A keychain we could not create is reported through keychainCreated.
+      void 0;
     }
 
     const searchListApplied = keychain.setSearchList(home, searchList);
-    // Reads follow the search list, writes follow the default. agy does both.
     const defaultKeychainApplied = keychain.setDefaultKeychain(home, keychainPath);
     return { keychainCreated, searchListApplied, defaultKeychainApplied, keychainRebuilt };
   }
 
-  /**
-   * Mirrors the real home into `home` as symlinks.
-   *
-   * Used for account sandboxes and for the throwaway sandbox a sign-in runs
-   * in, so a new account sees the same shared `.gemini` — settings, skills and
-   * MCP servers included — instead of being asked to onboard from scratch.
-   */
   public buildFarm(home: string): {
     topLevelLinks: number;
     libraryLinks: number;
@@ -160,7 +151,14 @@ export class AgypShadowHome {
   } {
     const libraryDirectory = join(home, 'Library');
     const preferencesDirectory = join(libraryDirectory, 'Preferences');
+    mkdirSync(home, { recursive: true, mode: 0o700 });
+    AgypShadowHome.pruneExcludedSymlinks(home, this.paths.excludedHomeEntries);
     mkdirSync(preferencesDirectory, { recursive: true, mode: 0o700 });
+    AgypShadowHome.pruneExcludedSymlinks(libraryDirectory, this.paths.excludedLibraryEntries);
+    AgypShadowHome.pruneExcludedSymlinks(
+      preferencesDirectory,
+      this.paths.excludedPreferenceEntries
+    );
 
     const topLevelLinks = AgypShadowHome.mirrorDirectory(
       this.paths.realHome,
@@ -172,8 +170,6 @@ export class AgypShadowHome {
       libraryDirectory,
       this.paths.excludedLibraryEntries
     );
-    // Preferences is mirrored entry by entry so the account keeps every real
-    // preference file while owning its own keychain search list.
     const preferenceLinks = AgypShadowHome.mirrorDirectory(
       join(this.paths.realHome, 'Library', 'Preferences'),
       preferencesDirectory,
@@ -183,16 +179,11 @@ export class AgypShadowHome {
     return { topLevelLinks, libraryLinks, preferenceLinks };
   }
 
-  /**
-   * Creates or refreshes an account sandbox. Safe to call on every switch: the
-   * real home gains new top-level directories over time and a stale farm would
-   * hide them from agy sessions.
-   */
   public ensure(email: string, layered: boolean): ShadowHomeReport {
     const shadowHome = this.paths.shadowHome(email);
+    const farm = this.buildFarm(shadowHome);
     mkdirSync(this.paths.shadowKeychainDir(email), { recursive: true, mode: 0o700 });
 
-    const farm = this.buildFarm(shadowHome);
     const keychainPath = this.paths.shadowKeychain(email);
     const searchList = layered ? [keychainPath, this.paths.realKeychain] : [keychainPath];
     const wiring = AgypShadowHome.prepareSandbox(
@@ -216,11 +207,25 @@ export class AgypShadowHome {
     }
   }
 
-  /**
-   * Reports shadow-home entries that are real files rather than symlinks.
-   * Anything an agy session wrote to a path that did not yet exist in the real
-   * home lands here and is otherwise invisible from outside the sandbox.
-   */
+  public staleExcludedSymlinks(email: string): string[] {
+    const shadowHome = this.paths.shadowHome(email);
+    if (!existsSync(shadowHome)) {
+      return [];
+    }
+    const excluded = new Set(this.paths.excludedHomeEntries);
+    const stale: string[] = [];
+    for (const entry of readdirSync(shadowHome)) {
+      if (!excluded.has(entry)) {
+        continue;
+      }
+      const stats = lstatSync(join(shadowHome, entry), { throwIfNoEntry: false });
+      if (stats?.isSymbolicLink()) {
+        stale.push(entry);
+      }
+    }
+    return stale.sort();
+  }
+
   public strayEntries(email: string): string[] {
     const shadowHome = this.paths.shadowHome(email);
     if (!existsSync(shadowHome)) {

@@ -55,9 +55,14 @@ describe('AgypCli non-interactive surface', () => {
     keychain.writeCredential(paths.shadowKeychain('person@example.com'), 'credential');
 
     const result = await invoke(cli, ['use', 'person', '--json']);
-    const parsed = JSON.parse(result.out) as { env: Record<string, string> };
+    const parsed = JSON.parse(result.out) as {
+      realHome: string;
+      env: Record<string, string>;
+    };
+    expect(parsed.realHome).toBe(paths.realHome);
     expect(parsed.env.AGYP_ACCOUNT).toBe('person@example.com');
     expect(parsed.env.AGYP_HOME).toBe(paths.shadowHome('person@example.com'));
+    expect(parsed.env.AGYP_REAL_HOME).toBe(paths.realHome);
   });
 
   test('a failure reports ok false with the reason inside the envelope', async () => {
@@ -89,7 +94,6 @@ describe('AgypCli non-interactive surface', () => {
   });
 
   test('best exits 3 when nothing meets the minimum', async () => {
-    // Distinct from a failure: the tool worked, the fleet is just exhausted.
     const { cli } = withAccounts();
     const result = await invoke(cli, ['best', '--min', '95', '--json']);
 
@@ -157,8 +161,6 @@ describe('AgypCli non-interactive surface', () => {
     keychain.writeCredential(paths.shadowKeychain('person@example.com'), 'credential');
     keychain.writeMirror(paths.realKeychain, 'person@example.com', 'credential');
 
-    // Reproduces the reboot failure: the sandbox keychain no longer opens with
-    // the empty password it was created with.
     writeFileSync(`${paths.shadowKeychain('person@example.com')}.rekeyed`, '');
 
     const result = await invoke(cli, ['use', 'person', '--json']);

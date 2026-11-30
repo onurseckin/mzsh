@@ -85,9 +85,6 @@ function extractEmailFromRecord(record: Record<string, unknown>): string | null 
   return null;
 }
 
-/**
- * Probes Claude Code usage, profile identity, and live CLI/Desktop sessions.
- */
 export class ClaudepQuotaProbe {
   private readonly claudeBinary: string;
   private readonly fetchFn: typeof fetch;
@@ -329,7 +326,11 @@ export class ClaudepQuotaProbe {
       return fromState;
     }
     try {
-      const env: NodeJS.ProcessEnv = { ...process.env, HOME: shadowHome };
+      const env: NodeJS.ProcessEnv = {
+        ...process.env,
+        HOME: shadowHome,
+        CLAUDEP_SHIM_BYPASS: '1',
+      };
       delete env.CLAUDE_CONFIG_DIR;
       const result = spawnSync(this.claudeBinary, ['auth', 'status', '--json'], {
         encoding: 'utf8',

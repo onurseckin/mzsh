@@ -1,12 +1,7 @@
 import { describe, expect, test } from 'bun:test';
-import { AGYP_COMMANDS, findCommand } from '../../../src/cli/agyp-commands';
-import { renderCommandHelp, renderOverviewHelp } from '../../../src/cli/agyp-help';
+import { AGYP_COMMANDS, findCommand } from '../../../src/cli/agyp/agyp-commands';
+import { renderCommandHelp, renderOverviewHelp } from '../../../src/cli/agyp/agyp-help';
 
-/**
- * Every action the interactive menu offers has to be reachable without it,
- * because unattended callers never see the menu. The mapping is asserted
- * explicitly so removing a command cannot quietly break that promise.
- */
 const MENU_ACTION_COMMANDS: Record<string, string> = {
   use: 'use',
   global: 'global',
@@ -88,6 +83,7 @@ describe('overview help', () => {
     const overview = renderOverviewHelp();
     expect(overview).toContain('Exit codes:');
     expect(overview).toContain('AGYP_HOME');
+    expect(overview).toContain('AGYP_REAL_HOME');
     expect(overview).toContain('AGYP_NO_TUI');
   });
 });

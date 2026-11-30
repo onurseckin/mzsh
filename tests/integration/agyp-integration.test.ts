@@ -6,6 +6,7 @@ import {
   readFileSync,
   rmSync,
   statSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { join } from 'node:path';
@@ -58,7 +59,6 @@ describe('agyp shadow home', () => {
     for (const entry of ['.gitconfig', '.config', '.gemini']) {
       expect(lstatSync(join(home, entry)).isSymbolicLink()).toBeTrue();
     }
-    // Shared history is the point: .gemini must resolve back to the real one.
     expect(readFileSync(join(home, '.gitconfig'), 'utf8')).toBe('[user]\n');
   });
 
@@ -78,10 +78,7 @@ describe('agyp shadow home', () => {
     shadow.ensure('person@example.com', true);
     const preferences = join(paths.shadowHome('person@example.com'), 'Library', 'Preferences');
 
-    // Real preferences stay shared...
     expect(lstatSync(join(preferences, 'com.example.app.plist')).isSymbolicLink()).toBeTrue();
-    // ...but the search list must never be a link back into the real home, or
-    // selecting an account would repoint the user's own login keychain.
     expect(existsSync(join(preferences, 'com.apple.security.plist'))).toBeFalse();
     expect(
       readFileSync(join(fakeRealHome, 'Library', 'Preferences', 'com.apple.security.plist'), 'utf8')
@@ -92,8 +89,6 @@ describe('agyp shadow home', () => {
     const { paths, shadow } = build();
     shadow.ensure('person@example.com', true);
 
-    // create-keychain appends to the caller's search list, so it has to run
-    // with HOME pointed at the sandbox or it edits the user's real one.
     expect(existsSync(paths.shadowKeychain('person@example.com'))).toBeTrue();
     expect(existsSync(join(fakeRealHome, 'Library', 'Preferences', 'search-list'))).toBeFalse();
   });
@@ -102,8 +97,6 @@ describe('agyp shadow home', () => {
     const { paths, shadow, keychain } = build();
     const report = shadow.ensure('person@example.com', true);
 
-    // Reads follow the search list, but agy stores without naming a keychain,
-    // which targets the default. Both have to point at the account.
     expect(report.defaultKeychainApplied).toBeTrue();
     expect(keychain.readDefaultKeychain(paths.shadowHome('person@example.com'))).toBe(
       paths.shadowKeychain('person@example.com')
@@ -115,8 +108,6 @@ describe('agyp shadow home', () => {
     shadow.ensure('person@example.com', true);
     const keychainPath = paths.shadowKeychain('person@example.com');
 
-    // macOS reserves that name and ignores the creation password, which would
-    // make the account keychain unopenable without prompting.
     expect(keychainPath.endsWith('login.keychain-db')).toBeFalse();
     expect(keychain.unlockKeychain(keychainPath)).toBeTrue();
   });
@@ -157,6 +148,27 @@ describe('agyp shadow home', () => {
     expect(
       lstatSync(join(paths.shadowHome('person@example.com'), '.newtool')).isSymbolicLink()
     ).toBeTrue();
+  });
+
+  test('prunes stale excluded vault symlinks during buildFarm without deleting real entries', () => {
+    const { paths, shadow } = build();
+    mkdirSync(join(fakeRealHome, '.agyp'), { recursive: true });
+    mkdirSync(join(fakeRealHome, '.claudep'), { recursive: true });
+    mkdirSync(join(fakeRealHome, '.railwayp'), { recursive: true });
+    shadow.ensure('person@example.com', true);
+    const home = paths.shadowHome('person@example.com');
+
+    symlinkSync(join(fakeRealHome, '.claudep'), join(home, '.claudep'));
+    symlinkSync(join(fakeRealHome, '.railwayp'), join(home, '.railwayp'));
+    mkdirSync(join(home, '.agyp'), { recursive: true });
+    writeFileSync(join(home, '.agyp', 'keep.txt'), 'keep', 'utf8');
+
+    shadow.buildFarm(home);
+
+    expect(lstatSync(join(home, '.claudep'), { throwIfNoEntry: false })).toBeUndefined();
+    expect(lstatSync(join(home, '.railwayp'), { throwIfNoEntry: false })).toBeUndefined();
+    expect(lstatSync(join(home, '.agyp')).isDirectory()).toBeTrue();
+    expect(readFileSync(join(home, '.agyp', 'keep.txt'), 'utf8')).toBe('keep');
   });
 
   test('reports files an agy session wrote inside the sandbox', () => {
@@ -218,7 +230,6 @@ describe('agyp credential storage', () => {
     const { paths, shadow } = build();
     shadow.ensure('person@example.com', true);
 
-    // The file holds a refresh token; security creates it world-readable.
     const mode = statSync(paths.shadowKeychain('person@example.com')).mode & 0o777;
     expect(mode).toBe(0o600);
   });
@@ -227,8 +238,6 @@ describe('agyp credential storage', () => {
     const { paths, shadow } = build();
     shadow.ensure('person@example.com', true);
 
-    // macOS creates keychains with lock-on-sleep and a 5 minute idle timeout.
-    // Once locked, any read raises a GUI prompt at the user.
     expect(existsSync(`${paths.shadowKeychain('person@example.com')}.nolock`)).toBeTrue();
   });
 
@@ -238,7 +247,6 @@ describe('agyp credential storage', () => {
     const keychainPath = paths.shadowKeychain('person@example.com');
     keychain.writeCredential(keychainPath, 'credential');
 
-    // Simulate the keychain having locked after a reboot or a long idle.
     writeFileSync(`${keychainPath}.locked`, '');
     expect(keychain.readCredential(keychainPath)).toBe('credential');
   });
@@ -250,7 +258,6 @@ describe('agyp credential storage', () => {
 
     expect(keychain.writeMirror(paths.realKeychain, 'person@example.com', 'blob')).toBeTrue();
     expect(keychain.readMirror(paths.realKeychain, 'person@example.com')).toBe('blob');
-    // The backup must not collide with the credential agy itself stores.
     keychain.writeCredential(paths.realKeychain, 'agy-own-credential');
     expect(keychain.readMirror(paths.realKeychain, 'person@example.com')).toBe('blob');
     expect(keychain.readCredential(paths.realKeychain)).toBe('agy-own-credential');
@@ -261,9 +268,6 @@ describe('agyp credential storage', () => {
     shadow.ensure('person@example.com', true);
     const keychainPath = paths.shadowKeychain('person@example.com');
 
-    // Something re-keyed it, so the empty password no longer opens it. Left
-    // alone, every read through it would raise a password prompt the user
-    // cannot answer.
     writeFileSync(`${keychainPath}.rekeyed`, '');
     const report = shadow.ensure('person@example.com', true);
 
@@ -277,17 +281,12 @@ describe('agyp credential storage', () => {
     const keychainPath = paths.shadowKeychain('person@example.com');
     writeFileSync(`${keychainPath}.rekeyed`, '');
 
-    // The replacement is created by security at 644; the narrowing must apply
-    // to the file that exists after the rebuild, not the one it replaced.
     const report = shadow.ensure('person@example.com', true);
     expect(report.keychainRebuilt).toBeTrue();
     expect(statSync(keychainPath).mode & 0o777).toBe(0o600);
   });
 
   test('wires a sandbox whose keychain is locked without ever prompting', () => {
-    // A keychain is locked after every restart. The first `agyp use` after a
-    // reboot used to change its settings before opening it, which made macOS
-    // ask for a password. The fixture records any operation that would prompt.
     const { paths, shadow } = build();
     shadow.ensure('person@example.com', true);
     const keychainPath = paths.shadowKeychain('person@example.com');

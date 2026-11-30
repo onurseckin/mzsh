@@ -41,14 +41,11 @@ function resolveUsername(): string {
       return name.trim();
     }
   } catch {
-    // Fallback for restricted containers.
+    void 0;
   }
   return 'claude-code-user';
 }
 
-/**
- * Adds accounts to the claudep vault via `import`, `login`, and `claim`.
- */
 export class ClaudepProvisioning {
   private readonly paths: ClaudepPaths;
   private readonly vault: ClaudepVault;
@@ -90,7 +87,7 @@ export class ClaudepProvisioning {
         try {
           closeSync(descriptor);
         } catch {
-          // Already closed.
+          void 0;
         }
       }
     };
@@ -268,6 +265,7 @@ export class ClaudepProvisioning {
         ...process.env,
         HOME: stagingHome,
         USER: resolveUsername(),
+        CLAUDEP_SHIM_BYPASS: '1',
       };
       delete childEnv.CLAUDE_CONFIG_DIR;
 

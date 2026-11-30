@@ -10,6 +10,7 @@ describe('resolveRealHome and ClaudepPaths', () => {
   const savedHome = process.env.HOME;
   const savedAgypReal = process.env.AGYP_REAL_HOME;
   const savedClaudepReal = process.env.CLAUDEP_REAL_HOME;
+  const savedRailwaypReal = process.env.RAILWAYP_REAL_HOME;
 
   afterEach(() => {
     process.env.HOME = savedHome;
@@ -23,11 +24,17 @@ describe('resolveRealHome and ClaudepPaths', () => {
     } else {
       process.env.CLAUDEP_REAL_HOME = savedClaudepReal;
     }
+    if (savedRailwaypReal === undefined) {
+      delete process.env.RAILWAYP_REAL_HOME;
+    } else {
+      process.env.RAILWAYP_REAL_HOME = savedRailwaypReal;
+    }
   });
 
   test('strips both /.claudep/... and /.agyp/... shadow homes back to real home', () => {
     delete process.env.AGYP_REAL_HOME;
     delete process.env.CLAUDEP_REAL_HOME;
+    delete process.env.RAILWAYP_REAL_HOME;
 
     process.env.HOME = '/sandbox/alice/.claudep/accounts/alice@example.com/home';
     expect(resolveRealHome()).toBe('/sandbox/alice');
@@ -73,6 +80,7 @@ describe('resolveRealHome and ClaudepPaths', () => {
       'Library',
       '.agyp',
       '.claudep',
+      '.railwayp',
       '.claude',
       '.claude.json',
     ]);

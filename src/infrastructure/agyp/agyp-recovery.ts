@@ -12,6 +12,7 @@ export interface AccountHealth {
   backups: BackupStatus;
   sandboxReady: boolean;
   strayEntries: string[];
+  staleExcludedSymlinks: string[];
 }
 
 export interface RepairAction {
@@ -19,10 +20,6 @@ export interface RepairAction {
   action: string;
 }
 
-/**
- * Answers "would I have to sign in again?" and, on request, makes the answer
- * no for every account that still has a copy of its sign-in somewhere.
- */
 export class AgypRecovery {
   private readonly paths: AgypPaths;
   private readonly vault: AgypVault;
@@ -56,30 +53,35 @@ export class AgypRecovery {
         backups: this.backups.status(account.email),
         sandboxReady: this.shadowHome.exists(account.email),
         strayEntries: this.shadowHome.strayEntries(account.email),
+        staleExcludedSymlinks: this.shadowHome.staleExcludedSymlinks(account.email),
       };
     });
   }
 
-  /** True when a repair would change something. */
   public static needsRepair(health: readonly AccountHealth[]): boolean {
     return health.some(
       (entry) =>
-        !entry.sandboxReady || !entry.hasCredential || !entry.backups.store || !entry.backups.login
+        !entry.sandboxReady ||
+        !entry.hasCredential ||
+        !entry.backups.store ||
+        !entry.backups.login ||
+        entry.staleExcludedSymlinks.length > 0
     );
   }
 
-  /**
-   * Puts every registered account back into a usable state from whatever
-   * copy survives, and completes the copies that are missing. Safe to run
-   * repeatedly: an account already whole produces no action.
-   */
   public repair(layered: boolean): RepairAction[] {
     const actions: RepairAction[] = [];
     for (const account of this.vault.listAccounts()) {
       const email = account.email;
       const keychainPath = this.paths.shadowKeychain(email);
+      const staleBefore = this.shadowHome.staleExcludedSymlinks(email);
 
       const report = this.shadowHome.ensure(email, layered);
+      const staleAfter = new Set(this.shadowHome.staleExcludedSymlinks(email));
+      const pruned = staleBefore.filter((entry) => !staleAfter.has(entry));
+      if (pruned.length > 0) {
+        actions.push({ email, action: `pruned stale excluded symlinks (${pruned.join(', ')})` });
+      }
       if (report.keychainRebuilt) {
         actions.push({ email, action: 'replaced a sandbox keychain that would not open' });
       }

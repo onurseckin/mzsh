@@ -1,11 +1,7 @@
-# Source this file from a shell profile. It is self-contained and never reads a
-# machine's existing Zsh configuration.
 if [[ -n ${MZSH_PORTABLE_ZSH_INITIALIZED:-} ]]; then
   return 0
 fi
 
-# The managed surface contains scalars and indexed arrays only. Keep their
-# snapshots separate so rollback restores data without evaluating shell text.
 typeset -a mzsh_init_owned_scalar_variables=(
   MZSH_PORTABLE_ZSH_INITIALIZED MZSH_PORTABLE_ZSH_VERSION
   MZSH_COMPLETION_OWNER MZSH_COMPLETION_INITIALIZED MZSH_OH_MY_ZSH_LOADED MZSH_NVM_POLICY
@@ -30,7 +26,8 @@ typeset -a mzsh_init_owned_functions=(
   mzsh_private_mode mzsh_private_owner zvm_after_init n
   _mzsh_history_cleaner_precmd_hook history-cleaner history-reload
   _mzsh_dburl_decode _mzsh_dburl_sensitive_key dburl _mzsh_ports_kill kk kka
-  agyp agy claudep claude
+  _mzsh_profile_real_home _mzsh_uses_profile_shim
+  _agyp_binary agyp agy _claudep_binary claudep claude _railwayp_binary railwayp railway
 )
 typeset -a mzsh_init_style_contexts=(
   ':omz:plugins:ssh-agent' ':omz:plugins:ssh-agent' ':omz:plugins:ssh-agent' ':omz:plugins:ssh-agent'

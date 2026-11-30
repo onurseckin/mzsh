@@ -16,17 +16,8 @@ export interface ProvisioningOutcome {
   message: string;
 }
 
-/** Staging homes older than this are leftovers from a run that already ended. */
 const STAGING_MAX_AGE_MS = 10 * 60 * 1000;
 
-/**
- * Adds accounts to the vault.
- *
- * The stored credential carries no email claim, so identity comes from the
- * language server: first the sign-in session itself, then a probe, then the
- * email the caller supplied. A credential that still cannot be attributed is
- * kept, never discarded — a sign-in is the one thing this code must not lose.
- */
 export class AgypProvisioning {
   private readonly paths: AgypPaths;
   private readonly vault: AgypVault;
@@ -54,13 +45,6 @@ export class AgypProvisioning {
     this.agyBinary = agyBinary;
   }
 
-  /**
-   * Hands the child the real terminal.
-   *
-   * `agyp` is normally invoked from a shell function that captures stdout, so
-   * inheriting it would pipe agy's full-screen sign-in into a variable instead
-   * of showing it.
-   */
   private static openTerminal(): { stdio: StdioOptions; close: () => void } {
     const opened: number[] = [];
     const close = (): void => {
@@ -68,7 +52,7 @@ export class AgypProvisioning {
         try {
           closeSync(descriptor);
         } catch {
-          // Already closed.
+          void 0;
         }
       }
     };
@@ -101,14 +85,6 @@ export class AgypProvisioning {
     return join(this.stagingRoot, suffix, 'home');
   }
 
-  /**
-   * Removes staging homes from earlier runs.
-   *
-   * agy's MCP children can outlive it with HOME still pointing at staging and
-   * recreate the directory after it was deleted. The name carries the start
-   * time, so age is judged from that rather than from a modification time the
-   * orphans keep refreshing.
-   */
   private sweepStaging(): void {
     if (!existsSync(this.stagingRoot)) {
       return;
@@ -126,11 +102,7 @@ export class AgypProvisioning {
     const staging = this.stagingHome();
     mkdirSync(staging, { recursive: true, mode: 0o700 });
     const stagingKeychain = join(staging, 'Library', 'Keychains', 'agyp.keychain-db');
-    // The farm matters here: without it agy sees an empty home and walks the
-    // user through onboarding for a sandbox that is about to be discarded.
     this.shadowHome.buildFarm(staging);
-    // Strict search list: layering the real keychain would hand agy an
-    // existing account and it would never present the sign-in.
     AgypShadowHome.prepareSandbox(this.keychain, staging, stagingKeychain, [stagingKeychain]);
     return { staging, stagingKeychain };
   }
@@ -142,16 +114,10 @@ export class AgypProvisioning {
     }
   }
 
-  /**
-   * Installs a credential blob under `email`, building the account's shadow
-   * home if this is the first time we have seen it.
-   */
   private adopt(email: string, blob: string, layered: boolean): boolean {
     this.shadowHome.ensure(email, layered);
     const written = this.keychain.writeCredential(this.paths.shadowKeychain(email), blob);
     if (written) {
-      // Best effort: the account works without copies, it just could not be
-      // rebuilt if its sandbox keychain is ever lost out from under us.
       this.backups.save(email, blob);
       this.vault.registerAccount(email);
     }
@@ -159,8 +125,6 @@ export class AgypProvisioning {
   }
 
   private async identify(staging: string, stagingKeychain: string): Promise<string | null> {
-    // The spawned agy reads this keychain itself; open it first so a locked
-    // keychain cannot turn into a password prompt.
     this.keychain.unlockKeychain(stagingKeychain);
     const snapshot = await this.probe.probeShadowHome(staging);
     if (snapshot) {
@@ -170,12 +134,6 @@ export class AgypProvisioning {
     return null;
   }
 
-  /**
-   * Captures whatever account the real login keychain currently holds.
-   *
-   * This is how an existing Antigravity install joins the vault without a
-   * re-login, and how `agyp` recovers if someone signs in outside the wrapper.
-   */
   public async importCurrent(layered: boolean): Promise<ProvisioningOutcome> {
     const blob = this.keychain.readCredential();
     if (blob === null) {
@@ -208,11 +166,6 @@ export class AgypProvisioning {
     }
   }
 
-  /**
-   * Runs a real interactive `agy` in a credential-free sandbox so its own
-   * sign-in flow takes over, and reads the resulting identity from that very
-   * session while it runs.
-   */
   public async login(layered: boolean, providedEmail?: string): Promise<ProvisioningOutcome> {
     const { staging, stagingKeychain } = this.prepareStaging();
     try {
@@ -224,7 +177,7 @@ export class AgypProvisioning {
       const csrfToken = randomUUID();
       const child = spawn(this.agyBinary, ['--csrf_token', csrfToken], {
         stdio: terminal.stdio,
-        env: { ...process.env, HOME: staging },
+        env: { ...process.env, HOME: staging, AGYP_SHIM_BYPASS: '1' },
       });
       const exit = new Promise<void>((resolve) => {
         const done = (): void => {
@@ -258,8 +211,6 @@ export class AgypProvisioning {
         email = this.paths.canonicalizeEmail(providedEmail);
       }
       if (email === null) {
-        // Keep the sign-in in agyp's own store rather than lose it with the
-        // staging home. One slot: a newer unidentified sign-in replaces it.
         this.backups.ensureStore();
         const kept = this.keychain.writeMirror(
           this.paths.backupKeychain,
@@ -283,11 +234,6 @@ export class AgypProvisioning {
     }
   }
 
-  /**
-   * Attaches a kept, unidentified sign-in to an account. The claimed email is
-   * checked against what the credential actually authenticates as, so a slip
-   * cannot file a sign-in under the wrong name.
-   */
   public async claim(claimedEmail: string, layered: boolean): Promise<ProvisioningOutcome> {
     this.backups.ensureStore();
     const blob = this.keychain.readMirror(this.paths.backupKeychain, PENDING_MIRROR_ACCOUNT);
@@ -304,7 +250,6 @@ export class AgypProvisioning {
     let email = claimed;
     let note = '';
     if (verified !== null && verified !== claimed) {
-      // Re-file under the real identity rather than keep a wrong label.
       this.adopt(verified, blob, layered);
       this.vault.removeAccount(claimed);
       this.shadowHome.remove(claimed);

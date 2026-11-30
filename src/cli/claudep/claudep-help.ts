@@ -89,6 +89,7 @@ export function renderOverviewHelp(): string {
     'Environment:',
     `${INDENT}CLAUDEP_ACCOUNT         Account bound to this shell.`,
     `${INDENT}CLAUDEP_HOME            Sandbox home the claude wrapper uses as HOME.`,
+    `${INDENT}CLAUDEP_REAL_HOME       Real home directory recorded alongside CLAUDEP_HOME.`,
     `${INDENT}CLAUDEP_KEYCHAIN_MODE   'strict' stops sandboxes falling back to the login keychain.`,
     `${INDENT}CLAUDEP_NO_TUI          Set to any value to refuse the menu, for non-interactive callers.`,
     '',

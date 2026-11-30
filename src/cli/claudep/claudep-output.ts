@@ -4,15 +4,10 @@ import type { LiveSession, QuotaSnapshot } from '../../domain/claudep/claudep-ty
 
 export interface CommandOutcome {
   exitCode: number;
-  /** Formatted output for a human reader. */
   text?: string;
-  /** Shell assignments the calling function evals; printed instead of `text`. */
   shell?: string;
-  /** Failure detail. Present only when the command did not succeed. */
   error?: string;
-  /** Informational aside on a successful command, never a failure. */
   note?: string;
-  /** Payload merged into the JSON envelope under `--json`. */
   json?: Record<string, unknown>;
 }
 
@@ -64,15 +59,10 @@ export function serializeHealth(entry: AccountHealth): Record<string, unknown> {
     credentialExpiry: entry.credentialExpiry,
     sandboxReady: entry.sandboxReady,
     sandboxOnlyEntries: entry.strayEntries,
+    staleExcludedSymlinks: entry.staleExcludedSymlinks,
   };
 }
 
-/**
- * Wraps a result in a stable envelope.
- *
- * `ok` and `command` are always present so a caller can branch on the result
- * without knowing which command produced it.
- */
 export function renderJson(command: string, outcome: CommandOutcome): string {
   const envelope: Record<string, unknown> = {
     ok: outcome.exitCode === 0,

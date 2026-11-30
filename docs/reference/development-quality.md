@@ -2,7 +2,7 @@
 
 [Previous: managed files and receipts](managed-files-and-receipts.md) ·
 [Index: reference](README.md) ·
-[Next: decisions index](../decisions/README.md)
+[Next: profile switchers](profile-switchers.md)
 
 MZSH enforces automated quality gates and zero-tolerance code safety standards.
 

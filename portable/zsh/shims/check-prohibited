@@ -1,36 +1,164 @@
-#!/usr/bin/env bash
-command_name="${1##*/}"
+#!/bin/sh
+command_name=${1##*/}
 shift
 refuse() {
 	printf '%s\n' "mzsh: destructive operation refused; use the approved migration or targeted safe command" >&2
 	exit 64
 }
-protected() {
-	local value="$1"
-	value="${value%/}"
-	[[ -n $value ]] || value=/
-	[[ $value = /* ]] || value="$PWD/$value"
-	value="$(PATH=/usr/bin:/bin:/usr/sbin:/sbin realpath "$value" 2>/dev/null || printf '%s' "$value")"
-	[[ $value == / || $value == /Users || $value == "${HOME%/}" ]]
+trim_ws() {
+	trimmed=$1
+	trimmed=${trimmed%"${trimmed##*[![:space:]]}"}
+	trimmed=${trimmed#"${trimmed%%[![:space:]]*}"}
 }
-case "$command_name" in
+resolve_real_home() {
+	for override in "${AGYP_REAL_HOME:-}" "${CLAUDEP_REAL_HOME:-}" "${RAILWAYP_REAL_HOME:-}"; do
+		trim_ws "$override"
+		if [ -n "$trimmed" ]; then
+			real_home=$override
+			return 0
+		fi
+	done
+	normalized=${HOME:-}
+	while :; do
+		case $normalized in
+		*/) normalized=${normalized%/} ;;
+		*) break ;;
+		esac
+	done
+	if [ -z "$normalized" ]; then
+		real_home=${HOME:-}
+		return 0
+	fi
+	found_marker=0
+	best_prefix=
+	for vault in .agyp .claudep .railwayp; do
+		case $normalized in
+		*"/$vault/"*)
+			prefix=${normalized%%"/$vault/"*}
+			if [ "$found_marker" -eq 0 ] || [ "${#prefix}" -lt "${#best_prefix}" ]; then
+				best_prefix=$prefix
+				found_marker=1
+			fi
+			;;
+		esac
+	done
+	if [ "$found_marker" -eq 1 ]; then
+		real_home=${best_prefix:-/}
+		return 0
+	fi
+	for vault in .agyp .claudep .railwayp; do
+		case $normalized in
+		*"/$vault")
+			prefix=${normalized%"/$vault"}
+			real_home=${prefix:-/}
+			return 0
+			;;
+		esac
+	done
+	real_home=${HOME:-}
+}
+normalize_path() {
+	norm_input=${1%/}
+	[ -n "$norm_input" ] || norm_input=/
+	case $norm_input in
+	/*) ;;
+	*) norm_input=$PWD/$norm_input ;;
+	esac
+	norm_path=$(PATH=/usr/bin:/bin:/usr/sbin:/sbin realpath "$norm_input" 2>/dev/null || printf '%s' "$norm_input")
+	norm_path=${norm_path%/}
+	[ -n "$norm_path" ] || norm_path=/
+}
+raw_home=${HOME:-}
+raw_home=${raw_home%/}
+canonical_home=
+if [ -n "$raw_home" ]; then
+	normalize_path "$raw_home"
+	canonical_home=$norm_path
+fi
+resolve_real_home
+raw_real_home=${real_home%/}
+canonical_real_home=
+if [ -n "$raw_real_home" ]; then
+	normalize_path "$raw_real_home"
+	canonical_real_home=$norm_path
+fi
+protected() {
+	normalize_path "$1"
+	case $norm_path in
+	/ | /Users)
+		return 0
+		;;
+	esac
+	if [ -n "$raw_home" ] && { [ "$norm_path" = "$raw_home" ] || [ "$norm_path" = "$canonical_home" ]; }; then
+		return 0
+	fi
+	if [ -n "$raw_real_home" ] && { [ "$norm_path" = "$raw_real_home" ] || [ "$norm_path" = "$canonical_real_home" ]; }; then
+		return 0
+	fi
+	return 1
+}
+case $command_name in
 prisma | npx | bun | bunx | npm | pnpm | yarn)
 	local_args=" $command_name $* "
-	[[ $local_args == *prisma*db*push* ]] && refuse
+	case $local_args in
+	*prisma*db*push*) refuse ;;
+	esac
 	;;
 esac
-if [[ $command_name == rm ]]; then
+if [ "$command_name" = "rm" ]; then
 	recursive=0
 	for arg in "$@"; do
-		case "$arg" in --recursive | -*r* | -*R*) recursive=1 ;; esac
+		case $arg in
+		--recursive | -*r* | -*R*) recursive=1 ;;
+		esac
 	done
-	if ((recursive)); then for arg in "$@"; do [[ $arg != -* ]] && protected "$arg" && refuse; done; fi
+	if [ "$recursive" -eq 1 ]; then
+		for arg in "$@"; do
+			case $arg in
+			-*) ;;
+			*) protected "$arg" && refuse ;;
+			esac
+		done
+	fi
 fi
-if [[ $command_name == rsync && " $* " == *--delete* ]]; then
-	for arg in "$@"; do [[ $arg != -* ]] && destination="$arg"; done
-	protected "${destination:-.}" && refuse
+if [ "$command_name" = "rsync" ]; then
+	case " $* " in
+	*--delete*)
+		destination=
+		for arg in "$@"; do
+			case $arg in
+			-*) ;;
+			*) destination=$arg ;;
+			esac
+		done
+		protected "${destination:-.}" && refuse
+		;;
+	esac
 fi
-if [[ $command_name == find && " $* " == *" -delete "* ]]; then for arg in "$@"; do [[ $arg != -* ]] && protected "$arg" && refuse; done; fi
-if [[ $command_name == diskutil ]]; then for arg in "$@"; do case "$arg" in eraseDisk | eraseVolume | repartitionDisk | zeroDisk | randomDisk | secureErase | partitionDisk) refuse ;; esac done fi
-if [[ $command_name == dd ]]; then for arg in "$@"; do [[ $arg =~ ^of=/dev/r?disk[0-9]+ ]] && refuse; done; fi
+if [ "$command_name" = "find" ]; then
+	case " $* " in
+	*" -delete "*)
+		for arg in "$@"; do
+			case $arg in
+			-*) ;;
+			*) protected "$arg" && refuse ;;
+			esac
+		done
+		;;
+	esac
+fi
+if [ "$command_name" = "diskutil" ]; then
+	for arg in "$@"; do
+		case $arg in
+		eraseDisk | eraseVolume | repartitionDisk | zeroDisk | randomDisk | secureErase | partitionDisk) refuse ;;
+		esac
+	done
+fi
+if [ "$command_name" = "dd" ]; then
+	for arg in "$@"; do
+		case $arg in
+		of=/dev/disk[0-9]* | of=/dev/rdisk[0-9]*) refuse ;;
+		esac
+	done
+fi
 exit 0

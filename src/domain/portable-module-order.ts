@@ -20,6 +20,7 @@ export const PORTABLE_INTERACTIVE_MODULE_ORDER = [
   'ports-manager',
   'agyp',
   'claudep',
+  'railwayp',
   'private',
 ] as const;
 

@@ -14,6 +14,7 @@ const expectedDocFiles = [
   'docs/architecture/adoption-transactions.md',
   'docs/architecture/cli-and-discovery.md',
   'docs/architecture/safety-shims.md',
+  'docs/architecture/profile-switcher-apps.md',
   'docs/guide/README.md',
   'docs/guide/new-machine.md',
   'docs/guide/audit-and-read-findings.md',
@@ -22,13 +23,16 @@ const expectedDocFiles = [
   'docs/guide/rollback-and-recovery.md',
   'docs/guide/configure-private-and-runtime-paths.md',
   'docs/guide/configure-completions-and-fzf.md',
+  'docs/guide/register-a-profile-switcher-app.md',
   'docs/reference/README.md',
   'docs/reference/cli.md',
   'docs/reference/audit-findings.md',
   'docs/reference/managed-files-and-receipts.md',
   'docs/reference/development-quality.md',
+  'docs/reference/profile-switchers.md',
   'docs/decisions/README.md',
   'docs/decisions/001-managed-dotfiles.md',
+  'docs/decisions/002-profile-switcher-architecture.md',
 ] as const;
 
 function collectMarkdownFiles(dir: string): string[] {

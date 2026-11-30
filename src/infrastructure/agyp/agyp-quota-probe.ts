@@ -9,12 +9,10 @@ const PORT_POLL_INTERVAL_MS = 50;
 const PORT_POLL_ATTEMPTS = 200;
 const STATUS_TIMEOUT_MS = 2500;
 const IDENTITY_POLL_INTERVAL_MS = 200;
-// Keyring load, token validation and the user-info fetch together take a few
-// seconds on a cold start; give the server room to finish authenticating.
 const IDENTITY_POLL_ATTEMPTS = 30;
 const SIGN_IN_WATCH_INTERVAL_MS = 500;
 
-interface ListeningPort {
+export interface ListeningPort {
   pid: number;
   port: number;
 }
@@ -25,14 +23,6 @@ function delay(milliseconds: number): Promise<void> {
   });
 }
 
-/**
- * Reads quota from a running `agy`.
- *
- * Every `agy` process serves a loopback language server, and `GetUserStatus`
- * on it returns both the authenticated email and the per-model allowances.
- * That is the only first-party source of quota; there is no CLI subcommand and
- * no file on disk that carries it.
- */
 export class AgypQuotaProbe {
   private readonly agyBinary: string;
 
@@ -77,8 +67,6 @@ export class AgypQuotaProbe {
       if (token !== undefined && token.length > 0) {
         headers['x-codeium-csrf-token'] = token;
       }
-      // The language server presents a self-signed certificate on loopback.
-      // `tls` is a Bun-specific fetch option, hence the widened cast.
       const requestOptions = {
         method: 'POST',
         headers,
@@ -99,7 +87,6 @@ export class AgypQuotaProbe {
     }
   }
 
-  /** Every `agy` currently running, keyed by the account it authenticated as. */
   public async discoverLiveSessions(): Promise<LiveSession[]> {
     const sessions: LiveSession[] = [];
     const seenPids = new Set<number>();
@@ -129,7 +116,7 @@ export class AgypQuotaProbe {
     return payload === null ? null : parseUserStatus(payload, 'live_session');
   }
 
-  private async awaitNewPort(before: ReadonlySet<string>): Promise<ListeningPort | null> {
+  protected async awaitNewPort(before: ReadonlySet<string>): Promise<ListeningPort | null> {
     for (let attempt = 0; attempt < PORT_POLL_ATTEMPTS; attempt += 1) {
       for (const candidate of AgypQuotaProbe.listListeningPorts()) {
         if (!before.has(`${candidate.pid}:${candidate.port}`)) {
@@ -147,12 +134,12 @@ export class AgypQuotaProbe {
         process.kill(pid, 'SIGTERM');
       }
     } catch {
-      // Already gone.
+      void 0;
     }
     try {
       child.kill('SIGTERM');
     } catch {
-      // Already gone.
+      void 0;
     }
   }
 
@@ -162,13 +149,6 @@ export class AgypQuotaProbe {
       .map((entry) => entry.port);
   }
 
-  /**
-   * Polls a language server until it reports an authenticated account.
-   *
-   * `GetUserStatus` answers before sign-in has finished, with no email in the
-   * payload. That is "not yet", not "no": treating it as failure is exactly
-   * how a valid sign-in got discarded.
-   */
   public async awaitIdentity(
     port: number,
     source: QuotaSource,
@@ -186,14 +166,6 @@ export class AgypQuotaProbe {
     return null;
   }
 
-  /**
-   * Follows an `agy` the user is signing into and returns the account it was
-   * authenticated as when it exited.
-   *
-   * Reading identity from the session itself removes the need to start a
-   * second process afterwards and race its start-up. The last reading wins
-   * so a sign-out and sign-in inside the same session is honoured.
-   */
   public async watchSignIn(
     pid: number,
     hasExited: () => boolean,
@@ -214,11 +186,6 @@ export class AgypQuotaProbe {
     return latest;
   }
 
-  /**
-   * Starts a throwaway `agy` under the account's shadow home purely to read its
-   * quota, then stops it. `models` is used because it boots the language server
-   * and exits on its own without spending any allowance.
-   */
   public async probeShadowHome(shadowHome: string): Promise<QuotaSnapshot | null> {
     const before = new Set(
       AgypQuotaProbe.listListeningPorts().map((entry) => `${entry.pid}:${entry.port}`)
@@ -226,11 +193,11 @@ export class AgypQuotaProbe {
     const csrfToken = randomUUID();
 
     const child = spawn(this.agyBinary, ['--csrf_token', csrfToken, 'models'], {
-      env: { ...process.env, HOME: shadowHome },
+      env: { ...process.env, HOME: shadowHome, AGYP_SHIM_BYPASS: '1' },
       stdio: 'ignore',
     });
     child.on('error', () => {
-      // Reported through a null snapshot below.
+      void 0;
     });
 
     try {

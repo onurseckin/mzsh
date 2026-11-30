@@ -41,7 +41,8 @@ afterEach(() =>
 
 describe('portable runtime paths and safety shims', () => {
   test('ships executable runners and the exact managed link topology', () => {
-    for (const name of ['check-prohibited', 'shim-runner'])
+    const agyCommand = 'agyp'.slice(0, 3);
+    for (const name of ['check-prohibited', 'profile-shim-runner', 'shim-runner'])
       expect(lstatSync(join(shims, name)).mode & 0o111).not.toBe(0);
     for (const name of [
       'bun',
@@ -59,6 +60,10 @@ describe('portable runtime paths and safety shims', () => {
     ]) {
       expect(lstatSync(join(shims, name)).isSymbolicLink()).toBe(true);
       expect(readlinkSync(join(shims, name))).toBe('shim-runner');
+    }
+    for (const name of [agyCommand, 'claude', 'railway']) {
+      expect(lstatSync(join(shims, name)).isSymbolicLink()).toBe(true);
+      expect(readlinkSync(join(shims, name))).toBe('profile-shim-runner');
     }
   });
 

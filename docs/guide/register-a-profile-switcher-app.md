@@ -1,0 +1,96 @@
+# Register a Profile-Switcher App
+
+[Previous: configure completions and FZF](configure-completions-and-fzf.md) ·
+[Index: guides](README.md) ·
+[Next: reference index](../reference/README.md)
+
+This guide walks contributors and coding agents through adding a new standalone profile-switcher app (`<tool>p`) to MZSH. It covers empirical CLI discovery, every repository touchpoint, shared primitive reuse, code quality rules, and final verification.
+
+## Prerequisites
+
+- A local MZSH checkout with Bun installed per `mise.toml` and dependencies installed (`bun install`).
+- Familiarity with the runtime architecture in [Profile-switcher apps](../architecture/profile-switcher-apps.md) and the existing switcher contracts in [Profile Switchers](../reference/profile-switchers.md).
+- Read [Development and Quality](../reference/development-quality.md) and [MZSH safety boundary](../.agents/safety.md) before writing code.
+
+## Phase 1: Empirical CLI and Storage Discovery
+
+Inspect the target CLI in a disposable temporary `HOME` before designing any code. Never inspect or mutate a real user home directory during discovery.
+
+1. **Locate every config and credential path**: Run the CLI with `HOME="$(mktemp -d)"` and check which files appear under `$HOME`, `$XDG_CONFIG_HOME`, and `$HOME/Library`. Confirm whether environment variables override config location or if shadow `HOME` is required.
+2. **Check macOS Keychain usage**: Inspect binary symbols or behavior in an isolated `HOME` to determine whether the CLI uses macOS Security framework keychain APIs (`SecItem*` / `SecKeychain*`) or plain owner-only config files. Avoid creating per-account keychains when the tool only reads files.
+3. **Test atomic-write symlink behavior**: Place a file symlink at the config file path and trigger a write (such as login, logout, or token refresh). If atomic temp-file rename replaces the file symlink with a regular file, switch global state with a **directory symlink** to the account's config directory inside the shadow home instead of symlinking individual files.
+4. **Analyze token lifecycle and sub-scopes**: Check whether authentication uses rotating OAuth refresh tokens. Never duplicate one account's refresh-token file across multiple workspace or project profiles. Model workspaces or organizations as a second-tier metadata selection under a single account shadow home.
+5. **Audit subcommand flags and env overrides**: Verify which subcommands accept workspace/team flags, which reject them, and which environment variables (such as API or project tokens) users may pass inline and therefore must not be stripped blindly by the shell wrapper.
+6. **Capture exact JSON and error payloads**: Record exact stdout/stderr shapes and exit codes for version, identity (`whoami`), listing, login, logout, and error cases so your fake fixture in `tests/fixtures/fake-<tool>.sh` matches the real CLI faithfully.
+
+## Phase 2: Complete Registration Touchpoint Checklist
+
+Registering a new `<app>` (for example `<tool>p`) touches these files across the repository. Profile switchers are standalone CLIs and do **not** register in `src/catalog/`.
+
+| Area                       | File(s) to Create or Update                                                                                                                                                                                            | Required Change                                                                                                                                                                                                                                                                                                   |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Real-home registry         | `src/domain/profile-switcher/real-home.ts`, `portable/zsh/shims/profile-shim-runner`, `portable/zsh/shims/check-prohibited`                                                                                            | Add `'.<app>'` to `PROFILE_VAULT_DIRS` and `'<APP>_REAL_HOME'` to `PROFILE_REAL_HOME_ENV_VARS`, and add the matching vault and `*_REAL_HOME` entries in `profile-shim-runner`, `check-prohibited`, and `_mzsh_profile_real_home`. Update unit tests that assert exact `excludedHomeEntries` across existing apps. |
+| Binary entrypoint          | `bin/<app>.ts`                                                                                                                                                                                                         | Executable (`0755`, `#!/usr/bin/env bun`) calling `<App>Cli` wrapped with `registerTerminalSignalTraps` and `restoreTerminalState` from `src/infrastructure/terminal-cleanup.ts`.                                                                                                                                 |
+| Package manifest           | `package.json`                                                                                                                                                                                                         | Add `bin.<app>: "./bin/<app>.ts"`, `scripts["build:<app>"]` (`bun build --compile bin/<app>.ts --outfile dist/<app>`), and `scripts["install:<app>"]` (`bun run build:<app> && install -m 755 dist/<app> "$HOME/.local/bin/<app>"`).                                                                              |
+| Domain layer               | `src/domain/<app>/*.ts`                                                                                                                                                                                                | Define types, `<App>Paths` (using `resolveRealHome` and `buildExcludedHomeEntries`; pass `{ excludeLibrary: false }` for file-only tools that do not isolate macOS Keychains), matchers, config parsers, vault state, and shell export builders (including `<APP>_REAL_HOME`).                                    |
+| Infrastructure layer       | `src/infrastructure/<app>/*.ts`                                                                                                                                                                                        | Implement storage/config store (pruning stale excluded symlinks on rebuild), backups, CLI subprocess adapter (injectable binary, passing one-shot `<APP>_SHIM_BYPASS: '1'` on internal spawns), staging provisioning, recovery (`doctor`/`--repair`), orchestrating service, and TUI renderer/controller.         |
+| CLI layer                  | `src/cli/<app>/*.ts`                                                                                                                                                                                                   | Define command specs, help metadata, formatters/JSON serializers, interactive controller, handlers (exporting/unsetting `<APP>_REAL_HOME`), and CLI entrypoint.                                                                                                                                                   |
+| Interactive module order   | `src/domain/portable-module-order.ts`                                                                                                                                                                                  | Insert `'<app>'` into `PORTABLE_INTERACTIVE_MODULE_ORDER` immediately before `'private'`. Leave `PORTABLE_LOGIN_MODULE_ORDER` unchanged.                                                                                                                                                                          |
+| Zsh manifest               | `portable/zsh/manifest.zsh`                                                                                                                                                                                            | Insert `<app>` into `mzsh_framework_modules` in the exact same position before `private`.                                                                                                                                                                                                                         |
+| Zsh rollback ownership     | `portable/zsh/init.zsh`                                                                                                                                                                                                | Add `_<app>_binary <app> <tool>` to `mzsh_init_owned_functions` (alongside shared `_mzsh_profile_real_home` and `_mzsh_uses_profile_shim`) so rollback restores cleanly without leaking functions.                                                                                                                |
+| Zsh wrapper module         | `portable/zsh/modules/<app>.zsh`                                                                                                                                                                                       | Add interactive-only `_<app>_binary`, `<app>()`, and `<tool>()` wrappers delegating to `profile-shim-runner` when on `PATH` and running matching fail-closed / `real_home` fallback inline otherwise.                                                                                                             |
+| POSIX profile-router shim  | `portable/zsh/shims/profile-shim-runner`, `portable/zsh/shims/<tool>`                                                                                                                                                  | Add `<tool>` case to `profile-shim-runner` (one-shot `<APP>_SHIM_BYPASS=1` consumption, fail-closed missing `<APP>_HOME`, global `real_home` restoration) and symlink `portable/zsh/shims/<tool> -> profile-shim-runner`. Format with `shfmt -ln=posix` and lint with `shellcheck -s sh`.                         |
+| Portable Zsh reference     | `portable/zsh/README.md`                                                                                                                                                                                               | Add `<app>` to the interactive module trace before `private`.                                                                                                                                                                                                                                                     |
+| Test preload isolation     | `tests/preload-isolation.ts`                                                                                                                                                                                           | Set `process.env.<APP>_NO_TUI = '1'`, disable telemetry/auto-update flags for `<tool>`, and `delete` all `<APP>_*` (including `<APP>_REAL_HOME` and `<APP>_SHIM_BYPASS`) and `<TOOL>_*` variables.                                                                                                                |
+| Static isolation checker   | `scripts/check/check-test-environment-isolation.ts`                                                                                                                                                                    | Add bare constructor patterns (`new <App>Paths()`, `new <App>Service()`, store/adapter/backup/recovery classes) to `BARE_CONSTRUCTIONS`, guarded constructors requiring `<tool>Binary` to `GUARDED_CONSTRUCTIONS`, and real system binary paths to `FORBIDDEN_LITERALS`.                                          |
+| Fake CLI fixture           | `tests/fixtures/fake-<tool>.sh`                                                                                                                                                                                        | Create an isolated `0755` POSIX shell (`#!/usr/bin/env sh`) fixture implementing the real CLI's commands, atomic writes, JSON outputs, error modes, and observability logs.                                                                                                                                       |
+| Zsh and shim tests         | `tests/integration/portable-zsh-boundaries.test.ts`, `tests/integration/portable-zsh-runtime-and-shims.test.ts`, `tests/integration/profile-combinations/`                                                             | Add `'modules/<app>.zsh'` to `portableFiles`, assert the `<tool> -> profile-shim-runner` symlink topology, and add interactive Zsh, nested child-process, bypass, fail-closed, and whitelist `eval` tests.                                                                                                        |
+| Unit and integration tests | `tests/unit/<app>/*.test.ts`, `tests/integration/<app>/*.test.ts`                                                                                                                                                      | Cover paths, vault, matching, CLI grammar, JSON envelopes, exit codes, TUI state transitions, backups, `doctor --repair`, stale symlink pruning, `<APP>_SHIM_BYPASS=1`, and end-to-end flows with the fake fixture.                                                                                               |
+| Documentation              | `docs/reference/profile-switchers.md`, `docs/architecture/managed-shell-topology.md`, `docs/architecture/profile-switcher-apps.md`, `docs/architecture/safety-shims.md`, `tests/unit/docs/documentation-graph.test.ts` | Add the new app to the reference matrix, interactive module order, architecture tree, shim catalog, and `expectedDocFiles` if any new Markdown file is added.                                                                                                                                                     |
+
+## Phase 3: Shared Primitive Reuse and Zsh Wrapper Contract
+
+Reuse the shared `profile-switcher` modules instead of creating app-local copies:
+
+1. **Real home and exclusions**: Import `resolveRealHome` and `buildExcludedHomeEntries` from `src/domain/profile-switcher/real-home.ts`. Pass only the target tool's isolated home entries (for example `buildExcludedHomeEntries(['.<tool>'])`) so `~/.ssh` and other shared dotfiles stay linked while every switcher vault remains excluded.
+2. **Matching and owner-only JSON**: Use `matchByQuery<T>()` from `src/domain/profile-switcher/query-matcher.ts` for account and workspace queries, and use `ensureOwnerDir()`, `writeOwnerJsonAtomic()`, and `readOwnerJsonSafe()` from `src/domain/profile-switcher/owner-json-store.ts` for all vault files.
+3. **Interactive TTY and login stdio**: Build the TUI on `runTtyMenu()` and `isTtyAvailable()` from `src/infrastructure/profile-switcher/tty-menu.ts`. Spawn interactive login subprocesses with `openInteractiveTerminal()` from `src/infrastructure/profile-switcher/terminal-stdio.ts` and always call `terminal.close()` in a `finally` block.
+4. **CLI grammar, help, and envelopes**: Define commands with `ProfileCommandSpec`, parse argv with `parseProfileArguments()`, render help with `renderProfileOverviewHelp()` and `renderProfileCommandHelp()`, and emit results with `emitCommandOutcome()` and `PROFILE_EXIT_CODES`. Never emit OAuth tokens, refresh tokens, or API keys in text or `--json` output.
+5. **Zsh wrapper and POSIX shim contract** (`portable/zsh/modules/<app>.zsh` and `portable/zsh/shims/profile-shim-runner`):
+   - Start `<app>.zsh` with `[[ -o interactive ]] || return 0` and end with `return 0`.
+   - Use `emulate -L zsh` inside every function.
+   - Resolve the binary in `_<app>_binary` in order: `whence -p <app>`, `$HOME/.local/bin/<app>`, `$(_mzsh_profile_real_home)/.local/bin/<app>`, `~$USER/.local/bin/<app>`, and checkout-local `${source_file:A:h}/../../../bin/<app>.ts` using `local source_file="${(%):-%x}"` (invoked with `bun`).
+   - Validate every `export` line emitted by `<app>` against an explicit regular expression allowing only that app's exact shell variables (including `<APP>_REAL_HOME`) and safe POSIX-quoted values before calling `eval`. Validate every `unset` line against the same exact variable allowlist and run `unset "${unset_vars[@]}"` without `eval`. Print every other line literally with `print -r --`.
+   - Delegate `<tool>()` directly to `command <tool> "$@"` when `_mzsh_uses_profile_shim <tool>` succeeds so routing runs once inside `portable/zsh/shims/profile-shim-runner`, and run identical fail-closed, one-shot `<APP>_SHIM_BYPASS=1`, and global `real_home` restoration logic inline when sourced without shims on `$PATH`.
+   - Keep `<tool>()` and `profile-shim-runner` subprocess-free on the hot path: read shell environment variables or a single-line owner-only cache file rather than invoking Bun on every command.
+
+## Phase 4: Code Quality and Safety Rules
+
+Every file added or modified for a profile switcher must satisfy MZSH's automated gates:
+
+- **Zero code comments**: Do not include `//`, `/* */`, or `#` comments in any `.ts` or sourced `.zsh` file. Executable scripts (`bin/<app>.ts` and `tests/fixtures/fake-<tool>.sh`) may contain only the `#!/usr/bin/env ...` shebang on line 1. Document design rationale in `docs/` and tests.
+- **Strict TypeScript with zero suppressions**: Never use `any` (annotations, casts, generic defaults, or implicit `any`) and never add `@ts-ignore`, `@ts-expect-error`, `@ts-nocheck`, `eslint-disable`, `oxlint-disable`, or coverage-ignore directives. Validate unknown external data at the boundary with type guards.
+- **File size and folder density**: Keep every `.ts` file (source and tests) at 399 lines or fewer (target 150 to 300 lines) and keep at most 10 `.ts` files directly inside any single folder. Put new integration test suites in a dedicated subfolder such as `tests/integration/<app>/`.
+- **Privacy and fake-only testing**: Keep personal paths, real email addresses, real account IDs, tokens, and host-specific state out of source, tests, fixtures, and documentation. Use RFC 2606 example domains (`example.com`) and isolated fake executables only.
+
+## Phase 5: Verification Checklist
+
+Run focused tests while iterating, then run the full repository validation and binary build checks once before committing:
+
+```sh
+# Run unit and integration tests for the new switcher and shared core
+bun test tests/unit/profile-switcher tests/unit/<app> tests/integration/<app> tests/integration/portable-zsh-boundaries.test.ts
+
+# Verify fake fixture shell hygiene
+mise exec -- shellcheck -s sh tests/fixtures/fake-<tool>.sh
+
+# Run the complete repository gate (lint, format, shell, line limits, safety, typecheck, all tests)
+bun run validate
+
+# Compile and smoke-test the standalone binary
+bun run build:<app>
+./dist/<app> --help
+
+# Run pre-commit hooks before committing
+bunx lefthook run pre-commit
+```

@@ -5,7 +5,8 @@
   "bin": {
     "agyp": "./bin/agyp.ts",
     "claudep": "./bin/claudep.ts",
-    "mzsh": "./bin/run-standalone.ts"
+    "mzsh": "./bin/run-standalone.ts",
+    "railwayp": "./bin/railwayp.ts"
   },
   "type": "commonjs",
   "module": "src/index.ts",
@@ -17,6 +18,8 @@
     "install:agyp": "bun run build:agyp && install -m 755 dist/agyp \"$HOME/.local/bin/agyp\"",
     "build:claudep": "bun build --compile bin/claudep.ts --outfile dist/claudep",
     "install:claudep": "bun run build:claudep && install -m 755 dist/claudep \"$HOME/.local/bin/claudep\"",
+    "build:railwayp": "bun build --compile bin/railwayp.ts --outfile dist/railwayp",
+    "install:railwayp": "bun run build:railwayp && install -m 755 dist/railwayp \"$HOME/.local/bin/railwayp\"",
     "clean": "rm -rf dist lib",
     "prebuild": "bun run clean",
     "inst": "./install.sh",

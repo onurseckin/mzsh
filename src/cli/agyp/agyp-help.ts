@@ -89,6 +89,7 @@ export function renderOverviewHelp(): string {
     'Environment:',
     `${INDENT}AGYP_ACCOUNT         Account bound to this shell.`,
     `${INDENT}AGYP_HOME            Sandbox home the agy wrapper uses as HOME.`,
+    `${INDENT}AGYP_REAL_HOME       Real home directory recorded alongside AGYP_HOME.`,
     `${INDENT}AGYP_KEYCHAIN_MODE   'strict' stops sandboxes falling back to the login keychain.`,
     `${INDENT}AGYP_NO_TUI          Set to any value to refuse the menu, for non-interactive callers.`,
     '',

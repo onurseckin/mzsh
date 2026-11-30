@@ -1,5 +1,8 @@
 import { describe, expect, test } from 'bun:test';
-import { AgypInteractive, type AgypInteractiveService } from '../../../src/cli/agyp-interactive';
+import {
+  AgypInteractive,
+  type AgypInteractiveService,
+} from '../../../src/cli/agyp/agyp-interactive';
 import type { AgypResult, AgypScopeState } from '../../../src/domain/agyp/agyp-types';
 import type { AccountQuota } from '../../../src/infrastructure/agyp/agyp-quota-service';
 import { fakeIo, snapshot, tick, track } from './agyp-tui-harness';
@@ -126,7 +129,6 @@ describe('AgypInteractive', () => {
     await tick();
     expect(service.removed).toEqual([BOB]);
     expect(service.gatherCalls).toEqual([false, false]);
-    // The header still names Bob as the global default; only the row goes.
     expect(io.output.screen()).not.toMatch(new RegExp(`\\d\\. .*${BOB}`));
     expect(io.output.screen()).toContain(`Removed ${BOB}.`);
 

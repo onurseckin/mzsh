@@ -1,5 +1,3 @@
-# This order is deliberate: it defines command resolution instead of relying
-# on lexical filenames or whichever tool happens to be installed.
 typeset mzsh_manifest_root="${${(%):-%N}:A:h}"
 typeset -a mzsh_loaded_modules=()
 typeset -a mzsh_pre_framework_modules=(
@@ -26,6 +24,7 @@ typeset -a mzsh_framework_modules=(
   ports-manager
   agyp
   claudep
+  railwayp
   private
 )
 

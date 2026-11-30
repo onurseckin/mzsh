@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Zsh must stay on its own parser/formatter path: ShellCheck does not support it.
 set -euo pipefail
 
 for tool in zsh shfmt shellcheck; do
@@ -18,6 +17,8 @@ test -f "$portable_dir/tmux/.tmux.conf" || {
 }
 
 shfmt -ln=posix -d "$portable_dir/zsh/shims/shim-runner"
-shfmt -ln=bash -d "$portable_dir/zsh/shims/check-prohibited"
+shfmt -ln=posix -d "$portable_dir/zsh/shims/profile-shim-runner"
+shfmt -ln=posix -d "$portable_dir/zsh/shims/check-prohibited"
 shellcheck -s sh "$portable_dir/zsh/shims/shim-runner"
-shellcheck -s bash "$portable_dir/zsh/shims/check-prohibited"
+shellcheck -s sh "$portable_dir/zsh/shims/profile-shim-runner"
+shellcheck -s sh "$portable_dir/zsh/shims/check-prohibited"

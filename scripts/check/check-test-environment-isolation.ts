@@ -1,14 +1,6 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 
-/**
- * Refuses tests that could reach the real machine.
- *
- * agyp's classes default to the real HOME and the real `/usr/bin/security`.
- * A test that constructs one without arguments would build a sandbox under
- * ~/.agyp and read or write the user's login keychain, which on macOS means
- * GUI password prompts and, at worst, a re-keyed keychain and a lost sign-in.
- */
 const TEST_ROOT = 'tests';
 const PRELOAD_FILE = 'tests/preload-isolation.ts';
 const BUNFIG_FILE = 'bunfig.toml';
@@ -22,19 +14,27 @@ const BARE_CONSTRUCTIONS = [
   'new ClaudepPaths()',
   'new ClaudepService()',
   'new ClaudepQuotaProbe()',
+  'new RailwaypPaths()',
+  'new RailwaypService()',
+  'new RailwaypConfigStore()',
+  'new RailwaypCliAdapter()',
+  'new RailwaypBackups()',
+  'new RailwaypRecovery()',
 ];
 
-/**
- * Constructions that are only safe with an explicit stand-in on the same line.
- * AgypProvisioning's sixth argument defaults to the real `agy`, which would
- * launch an interactive sign-in from inside a test run.
- */
 const GUARDED_CONSTRUCTIONS: readonly { construction: string; requires: string }[] = [
   { construction: 'new AgypProvisioning(', requires: 'agyBinary' },
   { construction: 'new ClaudepProvisioning(', requires: 'claudeBinary' },
+  { construction: 'new RailwaypProvisioning(', requires: 'railwayBinary' },
+  { construction: 'new RailwaypCliAdapter(', requires: 'railwayBinary' },
 ];
 
-const FORBIDDEN_LITERALS = ['/usr/bin/security', "'agy'", 'agy models'];
+const FORBIDDEN_LITERALS = [
+  '/usr/bin/security',
+  "'agy'",
+  'agy models',
+  '/opt/homebrew/bin/railway',
+];
 
 interface Violation {
   path: string;
@@ -52,8 +52,6 @@ function collectTestFiles(root: string, directory: string): string[] {
     if (statSync(path).isDirectory()) {
       files.push(...collectTestFiles(root, path));
     } else if (path.endsWith('.ts') && relative(root, path) !== PRELOAD_FILE) {
-      // The preload is the one file allowed to name the real binary: it is
-      // what makes that binary harmless to everything else.
       files.push(path);
     }
   }
@@ -69,18 +67,17 @@ function scan(path: string): Violation[] {
         violations.push({
           path,
           line: index + 1,
-          detail: `${construction} uses the real home and keychain; pass fake paths and the fake security fixture`,
+          detail: `${construction} uses the real home or environment; pass isolated test dependencies`,
         });
       }
     }
     for (const guarded of GUARDED_CONSTRUCTIONS) {
-      // The call may be wrapped across lines by the formatter.
       const call = lines.slice(index, index + 10).join(' ');
       if (text.includes(guarded.construction) && !call.includes(guarded.requires)) {
         violations.push({
           path,
           line: index + 1,
-          detail: `${guarded.construction} must be given a stand-in binary (${guarded.requires}) or it would launch the real agy`,
+          detail: `${guarded.construction} must be given a stand-in binary (${guarded.requires}) or it would launch a real CLI binary`,
         });
       }
     }
@@ -89,7 +86,7 @@ function scan(path: string): Violation[] {
         violations.push({
           path,
           line: index + 1,
-          detail: `${literal} must not appear in tests; use tests/fixtures/fake-security.sh or a stub probe`,
+          detail: `${literal} must not appear in tests; use an isolated fixture in tests/fixtures/ or a stub`,
         });
       }
     }

@@ -1,17 +1,16 @@
-import type { AgypResult } from '../domain/agyp/agyp-types';
-import { formatResetHint } from '../domain/agyp/agyp-quota';
-import type { AgypService } from '../infrastructure/agyp/agyp-service';
-import type { AccountQuota } from '../infrastructure/agyp/agyp-quota-service';
+import type { AgypResult } from '../../domain/agyp/agyp-types';
+import { formatResetHint } from '../../domain/agyp/agyp-quota';
+import type { AgypService } from '../../infrastructure/agyp/agyp-service';
+import type { AccountQuota } from '../../infrastructure/agyp/agyp-quota-service';
 import {
   AgypTui,
   type AgypTuiController,
   type AgypTuiIo,
   type AgypTuiModel,
   type AgypTuiUpdate,
-} from '../infrastructure/agyp/agyp-tui';
-import type { AgypTuiRow } from '../infrastructure/agyp/agyp-tui-render';
+} from '../../infrastructure/agyp/agyp-tui';
+import type { AgypTuiRow } from '../../infrastructure/agyp/agyp-tui-render';
 
-/** The slice of the service the menu drives; narrow so tests can stand it in. */
 export type AgypInteractiveService = Pick<
   AgypService,
   'gatherQuota' | 'readScope' | 'useAccount' | 'syncGlobal' | 'removeAccount' | 'login'
@@ -43,12 +42,6 @@ function refreshedNotice(): string {
   return `Quota refreshed at ${clock}.`;
 }
 
-/**
- * Drives the account menu.
- *
- * Everything the menu draws goes to the controlling terminal, so the export
- * script this returns still reaches the calling shell through stdout.
- */
 export class AgypInteractive {
   private readonly service: AgypInteractiveService;
   private quotas: AccountQuota[] = [];
@@ -61,10 +54,6 @@ export class AgypInteractive {
     this.quotas = await this.service.gatherQuota(allowSpawn);
   }
 
-  /**
-   * Reads quota cheaply first, then falls back to starting a throwaway `agy`
-   * for accounts that have never reported one or whose cached quota has expired.
-   */
   private async collectForDisplay(): Promise<void> {
     await this.collect(false);
     const needsProbe = this.quotas.some(
@@ -90,7 +79,6 @@ export class AgypInteractive {
     };
   }
 
-  /** Serves the actions that keep the menu open, redrawing it with the result. */
   private readonly controller: AgypTuiController = {
     update: async (action: AgypTuiUpdate): Promise<AgypTuiModel> => {
       if (action.kind === 'refresh') {
@@ -106,7 +94,6 @@ export class AgypInteractive {
     },
   };
 
-  /** `io` stands in for the controlling terminal; tests supply one. */
   public async run(io?: AgypTuiIo): Promise<AgypResult> {
     if (io === undefined && !AgypTui.isAvailable()) {
       return { success: false, message: 'No terminal available for the account menu.' };
@@ -123,7 +110,6 @@ export class AgypInteractive {
       if (action.kind === 'use') {
         return this.service.useAccount(action.email);
       }
-      // Sign-in needs the terminal for itself, which is why it leaves the menu.
       const result = await this.service.login();
       if (result.success) {
         return result;

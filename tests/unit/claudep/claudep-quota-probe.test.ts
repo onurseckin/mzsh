@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ClaudepKeychain } from '../../../src/infrastructure/claudep/claudep-keychain';
@@ -258,5 +258,35 @@ describe('ClaudepQuotaProbe', () => {
     expect(snapshot?.fiveHour?.remainingPercentage).toBe(85);
     expect(snapshot?.sevenDay?.remainingPercentage).toBe(45);
     expect(snapshot?.remainingPercentage).toBe(45);
+  });
+
+  test('readIdentityFromSandbox passes CLAUDEP_SHIM_BYPASS=1 and shadow HOME when invoking claude auth status', async () => {
+    const shadowHome = join(rootDir, 'shadow-status-home');
+    mkdirSync(shadowHome, { recursive: true, mode: 0o700 });
+    const recordFile = join(rootDir, 'status-env.txt');
+    const fakeStatusBinary = join(rootDir, 'fake-claude-status.sh');
+    writeFileSync(
+      fakeStatusBinary,
+      [
+        '#!/usr/bin/env sh',
+        'set -eu',
+        `printf 'BYPASS=%s\\nHOME=%s\\n' "\${CLAUDEP_SHIM_BYPASS:-}" "\${HOME:-}" > "${recordFile}"`,
+        'printf \'{"loggedIn":true,"email":"status@example.com"}\\n\'',
+      ].join('\n'),
+      { encoding: 'utf8', mode: 0o755 }
+    );
+    chmodSync(fakeStatusBinary, 0o755);
+
+    const probe = new ClaudepQuotaProbe({
+      claudeBinary: fakeStatusBinary,
+      fetchFn: makeFetch(async () => new Response('unused', { status: 500 })),
+      psRunner: () => '',
+    });
+
+    const email = await probe.readIdentityFromSandbox(shadowHome);
+    expect(email).toBe('status@example.com');
+    const recorded = readFileSync(recordFile, 'utf8');
+    expect(recorded).toContain('BYPASS=1\n');
+    expect(recorded).toContain(`HOME=${shadowHome}\n`);
   });
 });

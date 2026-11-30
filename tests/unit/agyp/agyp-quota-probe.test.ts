@@ -1,6 +1,20 @@
 import { describe, expect, test } from 'bun:test';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { AgypPaths } from '../../../src/domain/agyp/agyp-paths';
-import { AgypQuotaProbe } from '../../../src/infrastructure/agyp/agyp-quota-probe';
+import {
+  AgypQuotaProbe,
+  type ListeningPort,
+} from '../../../src/infrastructure/agyp/agyp-quota-probe';
 
 const preAuth = { userStatus: {} };
 const signedIn = {
@@ -10,7 +24,6 @@ const signedIn = {
   },
 };
 
-/** Answers a scripted sequence, the way a booting language server does. */
 class ScriptedProbe extends AgypQuotaProbe {
   public calls = 0;
   public lastCsrfToken: string | undefined = undefined;
@@ -27,10 +40,27 @@ class ScriptedProbe extends AgypQuotaProbe {
   }
 }
 
+class EnvCapturingProbe extends AgypQuotaProbe {
+  constructor(
+    binaryPath: string,
+    private readonly recordFile: string
+  ) {
+    super(binaryPath);
+  }
+
+  protected override async awaitNewPort(): Promise<ListeningPort | null> {
+    for (let attempt = 0; attempt < 100; attempt += 1) {
+      if (existsSync(this.recordFile) && readFileSync(this.recordFile, 'utf8').includes('DONE=1')) {
+        break;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    return null;
+  }
+}
+
 describe('awaitIdentity', () => {
   test('keeps polling through answers that carry no account yet', async () => {
-    // The endpoint responds before sign-in finishes, with no email. That is
-    // "not yet", not "no": returning early here is how a sign-in got lost.
     const probe = new ScriptedProbe([preAuth, null, preAuth, signedIn]);
     const snapshot = await probe.awaitIdentity(1, 'spawned_probe', 10);
 
@@ -62,6 +92,38 @@ describe('readLiveQuota', () => {
 
     expect(snapshot?.email).toBe('person@example.com');
     expect(probe.lastCsrfToken).toBe('live-session-token');
+  });
+});
+
+describe('probeShadowHome', () => {
+  test('passes AGYP_SHIM_BYPASS=1 and shadow HOME to the spawned binary', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'agyp-probe-bypass-'));
+    try {
+      const shadowHome = join(dir, 'shadow-home');
+      mkdirSync(shadowHome, { recursive: true, mode: 0o700 });
+      const recordFile = join(dir, 'probe-env.txt');
+      const fakeBinary = join(dir, 'fake-probe-bin.sh');
+      writeFileSync(
+        fakeBinary,
+        [
+          '#!/usr/bin/env sh',
+          'set -eu',
+          `printf 'BYPASS=%s\\nHOME=%s\\nDONE=1\\n' "\${AGYP_SHIM_BYPASS:-}" "\${HOME:-}" > "${recordFile}"`,
+        ].join('\n'),
+        { encoding: 'utf8', mode: 0o755 }
+      );
+      chmodSync(fakeBinary, 0o755);
+
+      const probe = new EnvCapturingProbe(fakeBinary, recordFile);
+      const snapshot = await probe.probeShadowHome(shadowHome);
+
+      expect(snapshot).toBeNull();
+      const recorded = readFileSync(recordFile, 'utf8');
+      expect(recorded).toContain('BYPASS=1\n');
+      expect(recorded).toContain(`HOME=${shadowHome}\n`);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 

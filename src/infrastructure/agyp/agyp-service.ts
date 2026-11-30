@@ -75,11 +75,6 @@ export class AgypService {
       );
   }
 
-  /**
-   * Layered mode keeps the real login keychain in each shadow home's search
-   * list so tooling run inside an agy session still reaches unrelated secrets
-   * such as the git credential helper. Strict mode isolates completely.
-   */
   public get layered(): boolean {
     return process.env.AGYP_KEYCHAIN_MODE !== 'strict';
   }
@@ -98,14 +93,23 @@ export class AgypService {
   public buildEnvironmentExport(email: string): AgypEnvironmentExport {
     const canonical = this.vault.canonicalizeEmail(email);
     const shadowHome = this.paths.shadowHome(canonical);
+    const realHome = this.paths.realHome;
     return {
       email: canonical,
       shadowHome,
+      realHome,
       exportScript: [
         `export ${SESSION_ACCOUNT_VARIABLE}="${canonical}"`,
         `export AGYP_HOME="${shadowHome}"`,
+        `export AGYP_REAL_HOME="${realHome}"`,
       ].join('\n'),
     };
+  }
+
+  public buildClearEnvironmentExport(): string {
+    return [`unset ${SESSION_ACCOUNT_VARIABLE}`, 'unset AGYP_HOME', 'unset AGYP_REAL_HOME'].join(
+      '\n'
+    );
   }
 
   private resolveQuery(query: string): { email?: string; error?: string } {
@@ -116,10 +120,6 @@ export class AgypService {
     return { email: found.account.email };
   }
 
-  /**
-   * Puts an account's credential back into its sandbox keychain from whatever
-   * copy survives. Returns false only when no copy exists anywhere.
-   */
   private restoreFromBackups(email: string): boolean {
     const recovered = this.backups.recover(email);
     return (
@@ -128,7 +128,6 @@ export class AgypService {
     );
   }
 
-  /** Binds an account to the calling shell by emitting shell assignments. */
   public useAccount(query: string): AgypResult {
     const resolved = this.resolveQuery(query);
     if (resolved.email === undefined) {
@@ -138,8 +137,6 @@ export class AgypService {
 
     this.shadowHome.ensure(email, this.layered);
     const keychainPath = this.paths.shadowKeychain(email);
-    // A missing credential — rebuilt keychain, wiped sandbox, fresh machine —
-    // is recovered rather than reported whenever a copy exists.
     if (!this.keychain.hasCredential(keychainPath) && !this.restoreFromBackups(email)) {
       return {
         success: false,
@@ -147,7 +144,6 @@ export class AgypService {
       };
     }
     this.keychain.unlockKeychain(keychainPath);
-    // Completes the copies for accounts adopted before either backup existed.
     const blob = this.keychain.readCredential(keychainPath);
     const copies = this.backups.status(email);
     if (blob !== null && (!copies.store || !copies.login)) {
@@ -162,10 +158,6 @@ export class AgypService {
     };
   }
 
-  /**
-   * Mirrors an account into the real login keychain so the Antigravity IDE and
-   * any `agy` invoked outside the wrapper resolve to it.
-   */
   public syncGlobal(query: string): AgypResult {
     const resolved = this.resolveQuery(query);
     if (resolved.email === undefined) {
@@ -209,7 +201,7 @@ export class AgypService {
       try {
         spawnSync('sqlite3', [dbPath, query], { encoding: 'utf8' });
       } catch {
-        // Non-fatal: best-effort invalidation so a missing sqlite3 never crashes syncGlobal.
+        void 0;
       }
     }
   }
@@ -252,6 +244,9 @@ export class AgypService {
     }
     const email = resolved.email;
     const wasGlobal = this.vault.getGlobalAccount() === email;
+    const scope = this.readScope();
+    const clearedShell =
+      scope.sessionAccount === email || process.env.AGYP_HOME === this.paths.shadowHome(email);
 
     this.vault.removeAccount(email);
     this.shadowHome.remove(email);
@@ -264,7 +259,16 @@ export class AgypService {
 
     const suffix =
       wasGlobal && replacement !== null ? ` Global default moved to ${replacement}.` : '';
-    return { success: true, action: 'print', payload: `Removed ${email}.${suffix}` };
+    const message = `Removed ${email}.${suffix}`;
+    if (clearedShell) {
+      return {
+        success: true,
+        action: 'export',
+        payload: this.buildClearEnvironmentExport(),
+        message,
+      };
+    }
+    return { success: true, action: 'print', payload: message };
   }
 
   public inspectAccounts(): AccountHealth[] {
@@ -293,10 +297,6 @@ export class AgypService {
     };
   }
 
-  /**
-   * Works out whether this shell should move to a different account, without
-   * performing the move; the caller decides, so a dry run stays possible.
-   */
   public async planAutoSwitch(
     allowSpawn: boolean,
     threshold: number
@@ -315,7 +315,6 @@ export class AgypService {
     return this.quota.gather(emails, { allowSpawn });
   }
 
-  /** One-line quota digest used by the list view and the status header. */
   public static describeQuota(entry: AccountQuota): string {
     if (!entry.snapshot) {
       return 'quota unknown';

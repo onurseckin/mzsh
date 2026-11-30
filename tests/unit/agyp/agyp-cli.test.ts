@@ -9,11 +9,15 @@ describe('AgypCli', () => {
     mkdirSync(join(fakeHome, 'Library', 'Keychains'), { recursive: true });
     mkdirSync(join(testRoot, 'vault'), { recursive: true });
     delete process.env.AGYP_ACCOUNT;
+    delete process.env.AGYP_HOME;
+    delete process.env.AGYP_REAL_HOME;
   });
 
   afterEach(() => {
     rmSync(testRoot, { recursive: true, force: true });
     delete process.env.AGYP_ACCOUNT;
+    delete process.env.AGYP_HOME;
+    delete process.env.AGYP_REAL_HOME;
   });
 
   test('help exits cleanly and documents both scopes', async () => {
@@ -44,7 +48,8 @@ describe('AgypCli', () => {
     const result = await invoke(cli, ['use', 'person']);
     expect(result.code).toBe(0);
     expect(result.out).toContain('export AGYP_ACCOUNT="person@example.com"');
-    expect(result.out).toContain('export AGYP_HOME=');
+    expect(result.out).toContain(`export AGYP_HOME="${paths.shadowHome('person@example.com')}"`);
+    expect(result.out).toContain(`export AGYP_REAL_HOME="${paths.realHome}"`);
   });
 
   test('a bare account query is treated as use', async () => {
@@ -56,6 +61,7 @@ describe('AgypCli', () => {
     const result = await invoke(cli, ['person']);
     expect(result.code).toBe(0);
     expect(result.out).toContain('export AGYP_ACCOUNT="person@example.com"');
+    expect(result.out).toContain(`export AGYP_REAL_HOME="${paths.realHome}"`);
   });
 
   test('use refuses an account with no stored credential', async () => {
@@ -213,5 +219,25 @@ describe('AgypCli', () => {
     expect(result.code).toBe(0);
     expect(vault.getGlobalAccount()).toBe('second@example.com');
     expect(result.out).toContain('Global default moved to second@example.com');
+  });
+
+  test('logout of the active shell account emits unset assignments including AGYP_REAL_HOME', async () => {
+    const { cli, vault, paths, keychain, shadow } = buildHarness();
+    vault.registerAccount('first@example.com');
+    vault.registerAccount('second@example.com');
+    shadow.ensure('first@example.com', true);
+    shadow.ensure('second@example.com', true);
+    keychain.createKeychain(paths.realKeychain, fakeHome);
+    keychain.writeCredential(paths.shadowKeychain('second@example.com'), 'second-credential');
+    process.env.AGYP_ACCOUNT = 'first@example.com';
+    process.env.AGYP_HOME = paths.shadowHome('first@example.com');
+    process.env.AGYP_REAL_HOME = paths.realHome;
+
+    const result = await invoke(cli, ['logout', 'first']);
+    expect(result.code).toBe(0);
+    expect(result.out).toBe(
+      ['unset AGYP_ACCOUNT', 'unset AGYP_HOME', 'unset AGYP_REAL_HOME'].join('\n')
+    );
+    expect(result.err).toContain('Removed first@example.com.');
   });
 });

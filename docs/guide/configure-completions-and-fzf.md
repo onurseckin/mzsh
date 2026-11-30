@@ -2,7 +2,7 @@
 
 [Previous: configure private and runtime paths](configure-private-and-runtime-paths.md) ·
 [Index: guides](README.md) ·
-[Next: reference index](../reference/README.md)
+[Next: register a profile-switcher app](register-a-profile-switcher-app.md)
 
 MZSH manages completion initialization cleanly, ensuring fast shell startup and conflict-free tab completion.
 

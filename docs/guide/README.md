@@ -14,3 +14,4 @@ These guides provide step-by-step instructions for common onboarding, maintenanc
 - [Rollback and recovery](rollback-and-recovery.md): Restore backed-up files and roll back adoption receipts.
 - [Configure private and runtime paths](configure-private-and-runtime-paths.md): Manage local environment variables and runtime symlinks.
 - [Configure completions and FZF](configure-completions-and-fzf.md): Set up shell tab completion and static fuzzy finding.
+- [Register a profile-switcher app](register-a-profile-switcher-app.md): Contributor playbook for adding a new standalone multi-account CLI wrapper to MZSH.

@@ -1,5 +1,13 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
-import { existsSync, lstatSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readFileSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { ClaudepKeychain } from '../../src/infrastructure/claudep/claudep-keychain';
 import {
@@ -82,7 +90,6 @@ describe('claudep end-to-end integration', () => {
     const aliceClaude = harness.paths.shadowClaudeDir(alice);
     const bobClaude = harness.paths.shadowClaudeDir(bob);
 
-    // Verify shared symlinks inside both accounts' ~/.claude
     for (const sharedEntry of [
       'projects',
       'memory',
@@ -94,7 +101,6 @@ describe('claudep end-to-end integration', () => {
       expect(lstatSync(join(bobClaude, sharedEntry)).isSymbolicLink()).toBeTrue();
     }
 
-    // Create a conversation transcript and project/global memory inside alice's shadow home
     const aliceProjectDir = join(aliceClaude, 'projects', 'my-repo');
     const aliceProjectMemoryDir = join(aliceProjectDir, 'memory');
     mkdirSync(aliceProjectMemoryDir, { recursive: true, mode: 0o700 });
@@ -111,7 +117,6 @@ describe('claudep end-to-end integration', () => {
     writeFileSync(join(aliceClaude, 'memory', 'global.md'), '# Global User Memory\n', 'utf8');
     writeFileSync(join(aliceClaude, 'history.jsonl'), '{"display":"/resume"}\n', 'utf8');
 
-    // Immediately visible at the exact same paths inside bob's shadow home and real ~/.claude!
     expect(readFileSync(join(bobClaude, 'projects', 'my-repo', 'session-1.jsonl'), 'utf8')).toBe(
       '{"uuid":"msg-1","content":"hello from alice"}\n'
     );
@@ -129,7 +134,6 @@ describe('claudep end-to-end integration', () => {
       )
     ).toBe('{"uuid":"msg-1","content":"hello from alice"}\n');
 
-    // Verify per-account isolation of keychains and .claude.json oauthAccount
     expect(harness.keychain.readCredential(harness.paths.shadowKeychain(alice))).toBe(aliceBlob);
     expect(harness.keychain.readCredential(harness.paths.shadowKeychain(bob))).toBe(bobBlob);
     expect(statSync(harness.paths.shadowKeychain(alice)).mode & 0o777).toBe(0o600);
@@ -153,6 +157,28 @@ describe('claudep end-to-end integration', () => {
     expect(bobState.oauthAccount.organizationUuid).toBe('org-company');
     expect(aliceState.projects).toEqual(bobState.projects);
     expect(aliceState.mcpServers).toEqual(bobState.mcpServers);
+  });
+
+  test('prunes stale excluded vault symlinks during buildFarm without deleting real entries', () => {
+    const email = 'alice@example.com';
+    mkdirSync(join(harness.fakeHome, '.agyp'), { recursive: true, mode: 0o700 });
+    mkdirSync(join(harness.fakeHome, '.claudep'), { recursive: true, mode: 0o700 });
+    mkdirSync(join(harness.fakeHome, '.railwayp'), { recursive: true, mode: 0o700 });
+    harness.vault.registerAccount(email);
+    harness.shadow.ensure(email, true);
+    const home = harness.paths.shadowHome(email);
+
+    symlinkSync(join(harness.fakeHome, '.agyp'), join(home, '.agyp'));
+    symlinkSync(join(harness.fakeHome, '.railwayp'), join(home, '.railwayp'));
+    mkdirSync(join(home, '.claudep'), { recursive: true, mode: 0o700 });
+    writeFileSync(join(home, '.claudep', 'keep.txt'), 'keep', 'utf8');
+
+    harness.shadow.buildFarm(home);
+
+    expect(lstatSync(join(home, '.agyp'), { throwIfNoEntry: false })).toBeUndefined();
+    expect(lstatSync(join(home, '.railwayp'), { throwIfNoEntry: false })).toBeUndefined();
+    expect(lstatSync(join(home, '.claudep')).isDirectory()).toBeTrue();
+    expect(readFileSync(join(home, '.claudep', 'keep.txt'), 'utf8')).toBe('keep');
   });
 
   test('persists rotated OAuth refresh tokens into claudep.keychain-db and backup stores and repairs re-keyed keychains', async () => {
@@ -197,7 +223,6 @@ describe('claudep end-to-end integration', () => {
       customHarness.keychain.writeCredential(shadowKc, expiredBlob);
       customHarness.backups.save(email, expiredBlob);
 
-      // Querying quota triggers automatic token refresh and persists rotated blob everywhere
       const quotaResult = await runCli(customHarness.cli, ['quota', email, '--json']);
       expect(quotaResult.code).toBe(0);
 
@@ -210,7 +235,6 @@ describe('claudep end-to-end integration', () => {
           ?.claudeAiOauth?.accessToken
       ).toBe('oat01-rotated-live-token');
 
-      // Simulate re-keyed sandbox keychain and verify doctor --repair restores rotated token
       writeFileSync(`${shadowKc}.rekeyed`, '');
       const repairResult = await runCli(customHarness.cli, ['doctor', '--repair', '--json']);
       expect(repairResult.code).toBe(0);

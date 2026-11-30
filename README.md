@@ -71,4 +71,5 @@ bun run mzsh -- tui
 - [Reference](docs/reference/README.md): CLI specifications, audit findings, and file schemas.
 - [Architecture Decisions](docs/decisions/README.md): Numbered ADR records.
 - [Portable Shell Foundation](portable/zsh/README.md): Code-adjacent shell module and loader contracts.
+- [Profile Switchers](docs/reference/profile-switchers.md): Multi-account CLI switchers (`agyp`, `claudep`, `railwayp`), [architecture](docs/architecture/profile-switcher-apps.md), and [registration guide](docs/guide/register-a-profile-switcher-app.md).
 - [Development and Quality](docs/reference/development-quality.md): Toolchain commands, linting, and testing gates.

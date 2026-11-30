@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-import { AgypCli } from '../src/cli/agyp-cli';
+import { AgypCli } from '../src/cli/agyp/agyp-cli';
 import {
   registerTerminalSignalTraps,
   restoreTerminalState,

@@ -2,16 +2,13 @@ import { findCommand, type AgypCommandSpec } from './agyp-commands';
 
 export interface ParsedArguments {
   command: AgypCommandSpec;
-  /** Positional value, already validated against the command's argument spec. */
   argument?: string;
   flags: ReadonlyMap<string, string | true>;
-  /** Set when the caller asked for help rather than an action. */
   wantsHelp: boolean;
 }
 
 export interface ParseFailure {
   usageError: string;
-  /** Command whose help is worth showing alongside the error. */
   command?: AgypCommandSpec;
 }
 
@@ -40,13 +37,6 @@ function canonicalFlag(command: AgypCommandSpec, flag: string): string {
   return match?.flag ?? flag;
 }
 
-/**
- * Parses argv against a command's declared options.
- *
- * Unknown flags are refused rather than ignored: a caller that mistypes an
- * option should hear about it, not silently get default behaviour. That
- * matters most for the non-interactive callers this surface exists for.
- */
 export function parseArguments(
   argv: readonly string[],
   resolveDefault: (token: string | undefined) => AgypCommandSpec | undefined
@@ -65,7 +55,6 @@ export function parseArguments(
     };
   }
 
-  // A bare account query keeps its token; an explicit command consumes it.
   const rest = explicit === undefined && first !== undefined ? [...argv] : argv.slice(1);
 
   const flags = new Map<string, string | true>();

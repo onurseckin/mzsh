@@ -1,10 +1,10 @@
-import { AgypService } from '../infrastructure/agyp/agyp-service';
+import { AgypService } from '../../infrastructure/agyp/agyp-service';
 import { parseArguments, readNumericFlag } from './agyp-arguments';
 import { findCommand, type AgypCommandSpec } from './agyp-commands';
 import { AgypHandlers } from './agyp-handlers';
 import { renderCommandHelp, renderOverviewHelp } from './agyp-help';
 import { renderJson, type CommandOutcome } from './agyp-output';
-import { DEFAULT_SWITCH_THRESHOLD } from '../domain/agyp/agyp-selection';
+import { DEFAULT_SWITCH_THRESHOLD } from '../../domain/agyp/agyp-selection';
 
 const USAGE_EXIT_CODE = 2;
 
@@ -17,11 +17,6 @@ export class AgypCli {
     this.handlers = new AgypHandlers(this.service);
   }
 
-  /**
-   * A bare `agyp` opens the menu; `agyp <account>` is shorthand for `use`.
-   * Anything else that is not a known command is a usage error rather than a
-   * silent fallback, so a mistyped command never quietly switches accounts.
-   */
   private resolveDefault(token: string | undefined): AgypCommandSpec | undefined {
     if (token === undefined || token.startsWith('-')) {
       return findCommand('menu');
@@ -111,11 +106,6 @@ export class AgypCli {
     }
   }
 
-  /**
-   * Refuses the menu when the caller has declared itself non-interactive.
-   * An unattended caller that lands here would otherwise block on a terminal
-   * that will never answer.
-   */
   private async menu(): Promise<CommandOutcome> {
     if (process.env.AGYP_NO_TUI !== undefined && process.env.AGYP_NO_TUI !== '') {
       return {
@@ -145,8 +135,6 @@ export class AgypCli {
 
   private emit(command: string, outcome: CommandOutcome, wantsJson: boolean): number {
     if (wantsJson) {
-      // Notes and errors travel inside the envelope in JSON mode; nothing goes
-      // to stderr, so a caller can parse stdout alone.
       console.log(renderJson(command, outcome));
       return outcome.exitCode;
     }

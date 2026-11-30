@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
-import { mkdirSync, rmSync } from 'node:fs';
+import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PENDING_MIRROR_ACCOUNT } from '../../../src/domain/agyp/agyp-types';
 import {
@@ -27,13 +27,29 @@ describe('agyp login keeps every sign-in', () => {
     delete process.env.FAKE_SIGN_IN_BLOB;
   });
 
-  test('takes the identity from the sign-in session itself', async () => {
-    const harness = buildHarness(fakeSignIn);
+  test('takes the identity from the sign-in session itself and passes AGYP_SHIM_BYPASS=1', async () => {
+    const envRecordFile = join(testRoot, 'agyp-login-env.txt');
+    const wrapperBinary = join(testRoot, 'fake-agy-login.sh');
+    writeFileSync(
+      wrapperBinary,
+      [
+        '#!/usr/bin/env sh',
+        'set -eu',
+        `printf 'BYPASS=%s\\nHOME=%s\\n' "\${AGYP_SHIM_BYPASS:-}" "\${HOME:-}" > "${envRecordFile}"`,
+        `exec "${fakeSignIn}" "$@"`,
+      ].join('\n'),
+      { encoding: 'utf8', mode: 0o755 }
+    );
+    chmodSync(wrapperBinary, 0o755);
+
+    const harness = buildHarness(wrapperBinary);
     harness.keychain.createKeychain(harness.paths.realKeychain, fakeHome);
     harness.probe.watched = snapshotFor('watched@example.com', 70);
 
     const result = await invoke(harness.cli, ['login']);
     expect(result.code).toBe(0);
+    expect(result.out).toContain(`export AGYP_REAL_HOME="${harness.paths.realHome}"`);
+    expect(readFileSync(envRecordFile, 'utf8')).toContain('BYPASS=1\n');
     expect(harness.vault.listAccounts().map((a) => a.email)).toEqual(['watched@example.com']);
     expect(
       harness.keychain.readCredential(harness.paths.shadowKeychain('watched@example.com'))
@@ -50,8 +66,6 @@ describe('agyp login keeps every sign-in', () => {
   });
 
   test('keeps an unidentifiable sign-in instead of discarding it', async () => {
-    // Reproduces the failure that lost a real sign-in: the session could not
-    // be identified and the staging home was thrown away with the credential.
     const harness = buildHarness(fakeSignIn);
     harness.keychain.createKeychain(harness.paths.realKeychain, fakeHome);
 
@@ -72,6 +86,7 @@ describe('agyp login keeps every sign-in', () => {
 
     const result = await invoke(harness.cli, ['claim', 'person@example.com']);
     expect(result.code).toBe(0);
+    expect(result.out).toContain(`export AGYP_REAL_HOME="${harness.paths.realHome}"`);
     expect(harness.vault.listAccounts().map((a) => a.email)).toEqual(['person@example.com']);
     expect(
       harness.keychain.readCredential(harness.paths.shadowKeychain('person@example.com'))
@@ -85,7 +100,6 @@ describe('agyp login keeps every sign-in', () => {
     const harness = buildHarness(fakeSignIn);
     harness.keychain.createKeychain(harness.paths.realKeychain, fakeHome);
     await invoke(harness.cli, ['login']);
-    // The probe identifies whichever sandbox it is pointed at as this account.
     harness.probe.snapshots.set('wrong@example.com', snapshotFor('actual@example.com', 60));
 
     const result = await invoke(harness.cli, ['claim', 'wrong@example.com']);

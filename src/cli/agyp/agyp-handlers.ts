@@ -1,7 +1,7 @@
-import type { AgypResult } from '../domain/agyp/agyp-types';
-import { AgypService } from '../infrastructure/agyp/agyp-service';
-import type { AccountQuota } from '../infrastructure/agyp/agyp-quota-service';
-import { AgypRecovery } from '../infrastructure/agyp/agyp-recovery';
+import type { AgypResult } from '../../domain/agyp/agyp-types';
+import { AgypService } from '../../infrastructure/agyp/agyp-service';
+import type { AccountQuota } from '../../infrastructure/agyp/agyp-quota-service';
+import { AgypRecovery } from '../../infrastructure/agyp/agyp-recovery';
 import { AgypInteractive } from './agyp-interactive';
 import {
   renderJson,
@@ -12,7 +12,6 @@ import {
   type CommandOutcome,
 } from './agyp-output';
 
-/** Signals that a low account has nowhere better to move to. */
 export const NO_CANDIDATE_EXIT_CODE = 3;
 
 function failure(message: string): CommandOutcome {
@@ -49,7 +48,12 @@ export class AgypHandlers {
     return this.fromResult(result, {
       account: exported.email,
       shadowHome: exported.shadowHome,
-      env: { AGYP_ACCOUNT: exported.email, AGYP_HOME: exported.shadowHome },
+      realHome: exported.realHome,
+      env: {
+        AGYP_ACCOUNT: exported.email,
+        AGYP_HOME: exported.shadowHome,
+        AGYP_REAL_HOME: exported.realHome,
+      },
     });
   }
 
@@ -266,6 +270,9 @@ export class AgypHandlers {
       }
       if (entry.strayEntries.length > 0) {
         lines.push(`    only inside this sandbox: ${entry.strayEntries.join(', ')}`);
+      }
+      if (entry.staleExcludedSymlinks.length > 0) {
+        lines.push(`    stale excluded symlinks: ${entry.staleExcludedSymlinks.join(', ')}`);
       }
     }
 

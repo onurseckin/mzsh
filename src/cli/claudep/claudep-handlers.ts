@@ -12,7 +12,6 @@ import {
   type CommandOutcome,
 } from './claudep-output';
 
-/** Signals that a low account has nowhere better to move to. */
 export const NO_CANDIDATE_EXIT_CODE = 3;
 
 function failure(message: string): CommandOutcome {
@@ -49,7 +48,12 @@ export class ClaudepHandlers {
     return this.fromResult(result, {
       account: exported.email,
       shadowHome: exported.shadowHome,
-      env: { CLAUDEP_ACCOUNT: exported.email, CLAUDEP_HOME: exported.shadowHome },
+      realHome: exported.realHome,
+      env: {
+        CLAUDEP_ACCOUNT: exported.email,
+        CLAUDEP_HOME: exported.shadowHome,
+        CLAUDEP_REAL_HOME: exported.realHome,
+      },
     });
   }
 
@@ -266,6 +270,9 @@ export class ClaudepHandlers {
       }
       if (entry.strayEntries.length > 0) {
         lines.push(`    only inside this sandbox: ${entry.strayEntries.join(', ')}`);
+      }
+      if (entry.staleExcludedSymlinks.length > 0) {
+        lines.push(`    stale excluded symlinks: ${entry.staleExcludedSymlinks.join(', ')}`);
       }
     }
 

@@ -20,6 +20,8 @@ describe('ClaudepCli commands in text and --json modes', () => {
     process.env.FAKE_SECURITY = FAKE_SECURITY;
     process.env.FAKE_SECURITY_BINARY = FAKE_SECURITY;
     delete process.env.CLAUDEP_ACCOUNT;
+    delete process.env.CLAUDEP_HOME;
+    delete process.env.CLAUDEP_REAL_HOME;
     delete process.env.CLAUDEP_NO_TUI;
     delete process.env.FAKE_CLAUDE_SIGN_IN_BLOB;
     delete process.env.FAKE_CLAUDE_SIGN_IN_EMAIL;
@@ -30,6 +32,8 @@ describe('ClaudepCli commands in text and --json modes', () => {
     delete process.env.FAKE_SECURITY;
     delete process.env.FAKE_SECURITY_BINARY;
     delete process.env.CLAUDEP_ACCOUNT;
+    delete process.env.CLAUDEP_HOME;
+    delete process.env.CLAUDEP_REAL_HOME;
     delete process.env.FAKE_CLAUDE_SIGN_IN_BLOB;
     delete process.env.FAKE_CLAUDE_SIGN_IN_EMAIL;
     if (savedNoTui === undefined) {
@@ -58,6 +62,7 @@ describe('ClaudepCli commands in text and --json modes', () => {
   test('help renders overview and command help and verifies command definitions', async () => {
     const overview = renderOverviewHelp();
     expect(overview).toContain('CLAUDEP_HOME');
+    expect(overview).toContain('CLAUDEP_REAL_HOME');
     expect(overview).toContain('CLAUDEP_NO_TUI');
     for (const cmd of CLAUDEP_COMMANDS) {
       expect(renderCommandHelp(cmd)).toContain(`claudep ${cmd.name}`);
@@ -85,6 +90,7 @@ describe('ClaudepCli commands in text and --json modes', () => {
     expect(textRes.out).toContain(
       `export CLAUDEP_HOME="${harness.paths.shadowHome('alice@example.com')}"`
     );
+    expect(textRes.out).toContain(`export CLAUDEP_REAL_HOME="${harness.paths.realHome}"`);
 
     const bareRes = await runCli(harness.cli, ['bob', '--json']);
     expect(bareRes.code).toBe(0);
@@ -92,12 +98,31 @@ describe('ClaudepCli commands in text and --json modes', () => {
       ok: boolean;
       command: string;
       account: string;
+      realHome: string;
       env: Record<string, string>;
     };
     expect(parsed.ok).toBeTrue();
     expect(parsed.command).toBe('use');
     expect(parsed.account).toBe('bob@example.com');
+    expect(parsed.realHome).toBe(harness.paths.realHome);
     expect(parsed.env.CLAUDEP_ACCOUNT).toBe('bob@example.com');
+    expect(parsed.env.CLAUDEP_HOME).toBe(harness.paths.shadowHome('bob@example.com'));
+    expect(parsed.env.CLAUDEP_REAL_HOME).toBe(harness.paths.realHome);
+  });
+
+  test('logout of the active shell account emits unset assignments including CLAUDEP_REAL_HOME', async () => {
+    seedAccounts();
+    process.env.CLAUDEP_ACCOUNT = 'alice@example.com';
+    process.env.CLAUDEP_HOME = harness.paths.shadowHome('alice@example.com');
+    process.env.CLAUDEP_REAL_HOME = harness.paths.realHome;
+
+    const logoutRes = await runCli(harness.cli, ['logout', 'alice']);
+    expect(logoutRes.code).toBe(0);
+    expect(logoutRes.out).toBe(
+      ['unset CLAUDEP_ACCOUNT', 'unset CLAUDEP_HOME', 'unset CLAUDEP_REAL_HOME'].join('\n')
+    );
+    expect(logoutRes.err).toContain('Removed alice@example.com.');
+    expect(harness.vault.getGlobalAccount()).toBe('bob@example.com');
   });
 
   test('global and sync update login keychain and .claude.json oauthAccount', async () => {
@@ -196,7 +221,6 @@ describe('ClaudepCli commands in text and --json modes', () => {
       globalAccount: 'alice@example.com',
     });
 
-    // Simulate broken keychain for alice and run doctor --repair
     writeFileSync(`${harness.paths.shadowKeychain('alice@example.com')}.rekeyed`, '');
     const doctorRes = await runCli(harness.cli, ['doctor', '--repair', '--json']);
     expect(doctorRes.code).toBe(0);
@@ -209,7 +233,6 @@ describe('ClaudepCli commands in text and --json modes', () => {
     expect(doctorJson.needsRepair).toBeFalse();
     expect(doctorJson.repairs.length).toBeGreaterThan(0);
 
-    // Logout alice promotes bob
     const logoutRes = await runCli(harness.cli, ['logout', 'alice', '--json']);
     expect(logoutRes.code).toBe(0);
     expect(JSON.parse(logoutRes.out)).toMatchObject({
@@ -218,7 +241,6 @@ describe('ClaudepCli commands in text and --json modes', () => {
     });
     expect(harness.vault.getGlobalAccount()).toBe('bob@example.com');
 
-    // Import from live desktop session when login keychain has an empty token
     harness.keychain.writeCredential(
       harness.paths.realKeychain,
       JSON.stringify({ claudeAiOauth: { accessToken: '', refreshToken: '' } })

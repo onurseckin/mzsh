@@ -37,7 +37,12 @@ The interactive manifest (`manifest.zsh`) enforces a fixed sequence:
 17. `history`: Configures shell history settings.
 18. `dburl`: Configures database URL helpers with redaction.
 19. `ports-manager`: Registers port inspection tools.
-20. `private`: Sources owner-only local private file last.
+20. `agyp`: Registers interactive `agyp` and `agy` profile-switcher wrappers.
+21. `claudep`: Registers interactive `claudep` and `claude` profile-switcher wrappers.
+22. `railwayp`: Registers interactive `railwayp` and `railway` profile-switcher wrappers.
+23. `private`: Sources owner-only local private file last.
+
+See [Profile-switcher apps](profile-switcher-apps.md) for the standalone CLI, whitelisted `eval`, and shadow-HOME isolation architecture behind modules 20 through 22.
 
 ## Private State Boundary
 

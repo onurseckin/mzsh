@@ -1,7 +1,8 @@
 # ADR-001: Managed reversible dotfiles
 
 [Previous: decisions index](README.md) ·
-[Index: repository README](../../README.md)
+[Index: repository README](../../README.md) ·
+[Next: ADR 002](002-profile-switcher-architecture.md)
 
 ## Status
 

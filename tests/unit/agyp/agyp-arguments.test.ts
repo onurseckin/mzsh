@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
-import { parseArguments, readNumericFlag } from '../../../src/cli/agyp-arguments';
-import { findCommand } from '../../../src/cli/agyp-commands';
+import { parseArguments, readNumericFlag } from '../../../src/cli/agyp/agyp-arguments';
+import { findCommand } from '../../../src/cli/agyp/agyp-commands';
 
 const resolveDefault = (token: string | undefined) =>
   token === undefined || token.startsWith('-') ? findCommand('menu') : findCommand('use');
@@ -43,8 +43,6 @@ describe('flag parsing', () => {
   });
 
   test('refuses an undeclared flag rather than ignoring it', () => {
-    // A caller that mistypes an option must hear about it instead of
-    // silently getting default behaviour.
     const result = parse(['list', '--refrsh']);
     expect(result.ok).toBeFalse();
     if (!result.ok) {

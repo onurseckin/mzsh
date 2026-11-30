@@ -33,8 +33,12 @@ order. Its successful module trace is: `observability`, `path`,
 `safety-shims`, `macports`, `homebrew`, `bun`, `nvm`, `rust`, `android`,
 `runtime-paths`, `completion-directories`, `oh-my-zsh`, `completion`,
 `prompt-vi`, `aliases`, `search`, `history`, `dburl`, `ports-manager`, `agyp`,
-`claudep`, and `private`. PATH finalizes exactly once after
+`claudep`, `railwayp`, and `private`. PATH finalizes exactly once after
 `completion-directories`, before the framework. The private module is last.
+
+For the three-layer Zsh wrapper, PATH profile-router shim, and standalone CLI
+architecture shared by `agyp`, `claudep`, and `railwayp`, see
+[Profile switcher apps](../../docs/architecture/profile-switcher-apps.md).
 
 `login-manifest.zsh` deliberately uses the strict subset `observability`,
 `path`, `safety-shims`, `macports`, `homebrew`, `bun`, `rust`, `android`, and

@@ -1,0 +1,233 @@
+#!/bin/sh
+command_name=${0##*/}
+shim_directory=${0%/*}
+[ "$shim_directory" = "$0" ] && shim_directory=.
+shim_directory=$( (
+	CDPATH=
+	export CDPATH
+	cd -P "$shim_directory" && pwd -P
+)) || exit 127
+old_path=$PATH
+filtered_path=
+remaining_path=$old_path
+while :; do
+	case $remaining_path in
+	*:*)
+		path_entry=${remaining_path%%:*}
+		remaining_path=${remaining_path#*:}
+		has_more=1
+		;;
+	*)
+		path_entry=$remaining_path
+		remaining_path=
+		has_more=0
+		;;
+	esac
+	if [ -n "$path_entry" ]; then
+		canonical_entry=$( (
+			CDPATH=
+			export CDPATH
+			cd -P "$path_entry" 2>/dev/null && pwd -P
+		)) || canonical_entry=$path_entry
+		if [ "$canonical_entry" != "$shim_directory" ]; then
+			[ -z "$filtered_path" ] || filtered_path=$filtered_path:
+			filtered_path=$filtered_path$path_entry
+		fi
+	fi
+	[ "$has_more" -eq 1 ] || break
+done
+if [ -z "$filtered_path" ]; then
+	printf 'mzsh: %s executable not found in PATH\n' "$command_name" >&2
+	exit 127
+fi
+real_command=$(PATH=$filtered_path command -v "$command_name" 2>/dev/null || true)
+case $real_command in
+*/*) ;;
+*)
+	printf 'mzsh: %s executable not found in PATH\n' "$command_name" >&2
+	exit 127
+	;;
+esac
+case $real_command in
+/*) real_directory=${real_command%/*} ;;
+*) real_directory=$PWD/${real_command%/*} ;;
+esac
+[ -n "$real_directory" ] || real_directory=/
+canonical_real_directory=$( (
+	CDPATH=
+	export CDPATH
+	cd -P "$real_directory" 2>/dev/null && pwd -P
+)) || exit 127
+if [ "$canonical_real_directory" = "$shim_directory" ]; then
+	printf 'mzsh: %s executable not found in PATH\n' "$command_name" >&2
+	exit 127
+fi
+trim_ws() {
+	trimmed=$1
+	trimmed=${trimmed%"${trimmed##*[![:space:]]}"}
+	trimmed=${trimmed#"${trimmed%%[![:space:]]*}"}
+}
+resolve_real_home() {
+	for override in "${AGYP_REAL_HOME:-}" "${CLAUDEP_REAL_HOME:-}" "${RAILWAYP_REAL_HOME:-}"; do
+		trim_ws "$override"
+		if [ -n "$trimmed" ]; then
+			real_home=$override
+			return 0
+		fi
+	done
+	normalized=${HOME:-}
+	while :; do
+		case $normalized in
+		*/) normalized=${normalized%/} ;;
+		*) break ;;
+		esac
+	done
+	if [ -z "$normalized" ]; then
+		real_home=${HOME:-}
+		return 0
+	fi
+	found_marker=0
+	best_prefix=
+	for vault in .agyp .claudep .railwayp; do
+		case $normalized in
+		*"/$vault/"*)
+			prefix=${normalized%%"/$vault/"*}
+			if [ "$found_marker" -eq 0 ] || [ "${#prefix}" -lt "${#best_prefix}" ]; then
+				best_prefix=$prefix
+				found_marker=1
+			fi
+			;;
+		esac
+	done
+	if [ "$found_marker" -eq 1 ]; then
+		real_home=${best_prefix:-/}
+		return 0
+	fi
+	for vault in .agyp .claudep .railwayp; do
+		case $normalized in
+		*"/$vault")
+			prefix=${normalized%"/$vault"}
+			real_home=${prefix:-/}
+			return 0
+			;;
+		esac
+	done
+	real_home=${HOME:-}
+}
+case $command_name in
+agy)
+	if [ "${AGYP_SHIM_BYPASS:-}" = "1" ]; then
+		unset AGYP_SHIM_BYPASS
+		exec "$real_command" "$@"
+	fi
+	if [ -n "${AGYP_HOME:-}" ]; then
+		if [ ! -d "$AGYP_HOME" ]; then
+			printf 'mzsh: AGYP_HOME directory does not exist: %s\n' "$AGYP_HOME" >&2
+			exit 1
+		fi
+		account_keychain="$AGYP_HOME/Library/Keychains/agyp.keychain-db"
+		if [ -f "$account_keychain" ]; then
+			/usr/bin/security unlock-keychain -p '' "$account_keychain" 2>/dev/null || true
+		fi
+		HOME=$AGYP_HOME
+		export HOME
+		exec "$real_command" "$@"
+	fi
+	resolve_real_home
+	if [ -n "$real_home" ]; then
+		HOME=$real_home
+		export HOME
+	fi
+	exec "$real_command" "$@"
+	;;
+claude)
+	if [ "${CLAUDEP_SHIM_BYPASS:-}" = "1" ]; then
+		unset CLAUDEP_SHIM_BYPASS
+		exec "$real_command" "$@"
+	fi
+	if [ -n "${CLAUDEP_HOME:-}" ]; then
+		if [ ! -d "$CLAUDEP_HOME" ]; then
+			printf 'mzsh: CLAUDEP_HOME directory does not exist: %s\n' "$CLAUDEP_HOME" >&2
+			exit 1
+		fi
+		account_keychain="$CLAUDEP_HOME/Library/Keychains/claudep.keychain-db"
+		if [ -f "$account_keychain" ]; then
+			/usr/bin/security unlock-keychain -p '' "$account_keychain" 2>/dev/null || true
+		fi
+		unset CLAUDE_CONFIG_DIR CLAUDE_CODE_OAUTH_TOKEN
+		HOME=$CLAUDEP_HOME
+		export HOME
+		exec "$real_command" "$@"
+	fi
+	resolve_real_home
+	if [ -n "$real_home" ]; then
+		HOME=$real_home
+		export HOME
+	fi
+	exec "$real_command" "$@"
+	;;
+railway)
+	if [ "${RAILWAYP_SHIM_BYPASS:-}" = "1" ]; then
+		unset RAILWAYP_SHIM_BYPASS
+		exec "$real_command" "$@"
+	fi
+	if [ -n "${RAILWAYP_HOME:-}" ] && [ ! -d "$RAILWAYP_HOME" ]; then
+		printf 'mzsh: RAILWAYP_HOME directory does not exist: %s\n' "$RAILWAYP_HOME" >&2
+		exit 1
+	fi
+	resolve_real_home
+	ws_id=${RAILWAYP_WORKSPACE_ID:-}
+	if [ -z "${RAILWAYP_HOME:-}" ] && [ -z "$ws_id" ]; then
+		ws_file="$real_home/.railwayp/active-workspace-id"
+		if [ -f "$ws_file" ] && [ -r "$ws_file" ]; then
+			IFS= read -r ws_id <"$ws_file" || true
+			trim_ws "$ws_id"
+			ws_id=$trimmed
+		fi
+	fi
+	if [ -n "$ws_id" ] && [ "$#" -gt 0 ]; then
+		skip_ws=0
+		has_new=0
+		for arg in "$@"; do
+			case $arg in
+			-w | --workspace | --workspace=* | -t | --team | --team=* | -h | --help | -V | --version | --)
+				skip_ws=1
+				break
+				;;
+			--new)
+				has_new=1
+				;;
+			esac
+		done
+		if [ "$skip_ws" -eq 0 ]; then
+			should_inject=0
+			case ${1:-} in
+			init | link | usage)
+				should_inject=1
+				;;
+			project)
+				[ "${2:-}" = "link" ] && should_inject=1
+				;;
+			templates)
+				[ "${2:-}" = "list" ] && should_inject=1
+				;;
+			up)
+				[ "$has_new" -eq 1 ] && should_inject=1
+				;;
+			esac
+			if [ "$should_inject" -eq 1 ]; then
+				set -- "$@" --workspace "$ws_id"
+			fi
+		fi
+	fi
+	target_home=${RAILWAYP_HOME:-$real_home}
+	if [ -n "$target_home" ]; then
+		HOME=$target_home
+		export HOME
+	fi
+	exec "$real_command" "$@"
+	;;
+*)
+	exec "$real_command" "$@"
+	;;
+esac

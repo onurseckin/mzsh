@@ -13,3 +13,4 @@ MZSH is a local-only, receipt-backed managed Zsh topology and developer-tool fou
 - [Adoption transactions](adoption-transactions.md): Review-before-apply workflow, receipts, and rollback guarantees.
 - [CLI and discovery](cli-and-discovery.md): Command catalog, Commander adapter, OpenTUI, and observational inventory.
 - [Safety shims](safety-shims.md): Command interceptors, path precedence, and destructive protection boundaries.
+- [Profile-switcher apps](profile-switcher-apps.md): Standalone multi-account CLIs (`agyp`, `claudep`, `railwayp`), Zsh wrappers, shadow-HOME vaults, and isolation boundaries.

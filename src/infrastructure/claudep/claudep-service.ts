@@ -92,14 +92,25 @@ export class ClaudepService {
   public buildEnvironmentExport(email: string): ClaudepEnvironmentExport {
     const canonical = this.vault.canonicalizeEmail(email);
     const shadowHome = this.paths.shadowHome(canonical);
+    const realHome = this.paths.realHome;
     return {
       email: canonical,
       shadowHome,
+      realHome,
       exportScript: [
         `export ${SESSION_ACCOUNT_VARIABLE}="${canonical}"`,
         `export CLAUDEP_HOME="${shadowHome}"`,
+        `export CLAUDEP_REAL_HOME="${realHome}"`,
       ].join('\n'),
     };
+  }
+
+  public buildClearEnvironmentExport(): string {
+    return [
+      `unset ${SESSION_ACCOUNT_VARIABLE}`,
+      'unset CLAUDEP_HOME',
+      'unset CLAUDEP_REAL_HOME',
+    ].join('\n');
   }
 
   private resolveQuery(query: string): { email?: string; error?: string } {
@@ -223,6 +234,9 @@ export class ClaudepService {
     }
     const email = resolved.email;
     const wasGlobal = this.vault.getGlobalAccount() === email;
+    const scope = this.readScope();
+    const clearedShell =
+      scope.sessionAccount === email || process.env.CLAUDEP_HOME === this.paths.shadowHome(email);
 
     this.vault.removeAccount(email);
     this.shadowHome.remove(email);
@@ -235,7 +249,16 @@ export class ClaudepService {
 
     const suffix =
       wasGlobal && replacement !== null ? ` Global default moved to ${replacement}.` : '';
-    return { success: true, action: 'print', payload: `Removed ${email}.${suffix}` };
+    const message = `Removed ${email}.${suffix}`;
+    if (clearedShell) {
+      return {
+        success: true,
+        action: 'export',
+        payload: this.buildClearEnvironmentExport(),
+        message,
+      };
+    }
+    return { success: true, action: 'print', payload: message };
   }
 
   public inspectAccounts(): AccountHealth[] {
