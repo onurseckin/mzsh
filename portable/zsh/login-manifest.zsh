@@ -1,5 +1,3 @@
-# Login shells receive only deterministic executable paths. Interactive state,
-# plugins, prompts, completion, aliases, and private values are excluded.
 if [[ ${MZSH_PORTABLE_ZSH_LOGIN_INITIALIZED:-} == 1 ]]; then
   return 0
 fi
@@ -38,9 +36,9 @@ if (( mzsh_login_status != 0 )); then
   PATH="$mzsh_login_original_path"
   export PATH
   unset MZSH_PORTABLE_ZSH_LOGIN_INITIALIZED MZSH_LOGIN_LOADED_MODULES
-  unset MZSH_HOMEBREW_EFFECTIVE_PREFIX MZSH_PATH_SHIMS MZSH_PATH_RUNTIMES MZSH_PATH_APPLICATIONS
+  unset MZSH_HOMEBREW_EFFECTIVE_PREFIX MZSH_PATH_SHIMS MZSH_PATH_RUNTIMES MZSH_PATH_HOMEBREW MZSH_PATH_APPLICATIONS
   for mzsh_login_function in mzsh_observe mzsh_path_add_shim mzsh_path_add_application \
-    mzsh_path_add_runtime mzsh_path_canonicalize mzsh_path_finalize \
+    mzsh_path_add_homebrew mzsh_path_add_runtime mzsh_path_canonicalize mzsh_path_finalize \
     mzsh_runtime_directory_mode mzsh_runtime_directory_owner \
     mzsh_runtime_add_directory_entries; do
     (( $+functions[$mzsh_login_function] )) && unset -f "$mzsh_login_function"

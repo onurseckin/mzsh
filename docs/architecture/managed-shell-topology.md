@@ -19,17 +19,17 @@ MZSH installs three stable loaders into the user's home directory:
 The interactive manifest (`manifest.zsh`) enforces a fixed sequence:
 
 1. `observability`: Sets up error handling and diagnostics.
-2. `path`: Configures base system and package manager PATH entries.
+2. `path`: Configures the ordered PATH tiers (`MZSH_PATH_SHIMS`, `MZSH_PATH_RUNTIMES`, `MZSH_PATH_HOMEBREW`, and `MZSH_PATH_APPLICATIONS`) and registers `$HOME/.local/bin` in applications.
 3. `safety-shims`: Inserts safety wrappers first in PATH.
 4. `macports`: Adds MacPorts paths if present.
-5. `homebrew`: Adds Homebrew paths if present.
+5. `homebrew`: Registers Homebrew `bin` and `sbin` in `MZSH_PATH_HOMEBREW` if present so Homebrew tools precede user-local application directories.
 6. `bun`: Adds Bun binary directory.
 7. `nvm`: Resolves active NVM binary directory without invoking network or installation.
-8. `rust`: Adds Cargo bin directory.
+8. `rust`: Registers Homebrew keg-only `opt/rustup/bin` in `MZSH_PATH_HOMEBREW` when present, ahead of `$CARGO_HOME/bin`.
 9. `android`: Adds Android SDK tools if configured.
-10. `runtime-paths`: Integrates generic user runtime symlinks.
+10. `runtime-paths`: Integrates generic user runtime symlinks ahead of Homebrew.
 11. `completion-directories`: Registers completion fpaths.
-12. `oh-my-zsh`: Loads framework if installed.
+12. `oh-my-zsh`: Loads Oh My Zsh and prefers Homebrew-installed Zsh plugins (`fzf-tab`, `you-should-use`, `zsh-autosuggestions`, `zsh-vi-mode`, and `zsh-syntax-highlighting` last) and `powerlevel10k`, falling back to `$ZSH_CUSTOM` and `$ZSH` when absent.
 13. `completion`: Runs single cached `compinit` if framework did not initialize.
 14. `prompt-vi`: Configures prompt and vi keybindings.
 15. `aliases`: Registers standard aliases.

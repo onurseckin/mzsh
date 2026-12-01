@@ -5,7 +5,7 @@ fi
 typeset -a mzsh_init_owned_scalar_variables=(
   MZSH_PORTABLE_ZSH_INITIALIZED MZSH_PORTABLE_ZSH_VERSION
   MZSH_COMPLETION_OWNER MZSH_COMPLETION_INITIALIZED MZSH_OH_MY_ZSH_LOADED MZSH_NVM_POLICY
-  MZSH_HOMEBREW_EFFECTIVE_PREFIX
+  MZSH_HOMEBREW_EFFECTIVE_PREFIX MZSH_HOMEBREW_ZSH_THEME ZSH_HIGHLIGHT_HIGHLIGHTERS_DIR
   ZSH ZSH_CUSTOM ZSH_CACHE_DIR ZSH_COMPDUMP ZSH_THEME ZSH_TMUX_CONFIG
   KEYTIMEOUT MZSH_KEYTIMEOUT
   ZVM_INIT_MODE ZVM_LINE_INIT_MODE ZVM_INSERT_MODE_CURSOR ZVM_NORMAL_MODE_CURSOR
@@ -16,12 +16,14 @@ typeset -a mzsh_init_owned_scalar_variables=(
   HISTFILE HISTSIZE SAVEHIST _mzsh_history_clean_stamp
 )
 typeset -a mzsh_init_owned_array_variables=(
-  MZSH_LOADED_MODULES MZSH_PATH_SHIMS MZSH_PATH_RUNTIMES MZSH_PATH_APPLICATIONS plugins precmd_functions
+  MZSH_LOADED_MODULES MZSH_PATH_SHIMS MZSH_PATH_RUNTIMES MZSH_PATH_HOMEBREW MZSH_PATH_APPLICATIONS
+  MZSH_HOMEBREW_ZSH_PLUGINS plugins precmd_functions
 )
 typeset -a mzsh_init_owned_aliases=(rm del y ls tree weztermlua vim vi tldrconfig h reap)
 typeset -a mzsh_init_owned_functions=(
-  mzsh_observe mzsh_path_add_shim mzsh_path_add_runtime mzsh_path_add_application mzsh_path_canonicalize
+  mzsh_observe mzsh_path_add_shim mzsh_path_add_runtime mzsh_path_add_homebrew mzsh_path_add_application mzsh_path_canonicalize
   mzsh_path_finalize mzsh_completion_add_directory mzsh_completion_initialize
+  _mzsh_brew_zsh_plugin_file
   mzsh_runtime_directory_mode mzsh_runtime_directory_owner mzsh_runtime_add_directory_entries
   mzsh_private_mode mzsh_private_owner zvm_after_init n
   _mzsh_history_cleaner_precmd_hook history-cleaner history-reload

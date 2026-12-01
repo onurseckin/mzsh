@@ -1,7 +1,6 @@
-# PATH is assembled once at the end so that duplicate removal cannot change
-# the explicit module order or let a later machine-specific export win.
 typeset -ga MZSH_PATH_SHIMS=()
 typeset -ga MZSH_PATH_RUNTIMES=()
+typeset -ga MZSH_PATH_HOMEBREW=()
 typeset -ga MZSH_PATH_APPLICATIONS=()
 
 function mzsh_path_add_shim() {
@@ -14,6 +13,12 @@ function mzsh_path_add_application() {
   emulate -L zsh
   [[ $# -eq 1 && -d $1 ]] || return 0
   MZSH_PATH_APPLICATIONS+=("$1")
+}
+
+function mzsh_path_add_homebrew() {
+  emulate -L zsh
+  [[ $# -eq 1 && -d $1 ]] || return 0
+  MZSH_PATH_HOMEBREW+=("$1")
 }
 
 function mzsh_path_add_runtime() {
@@ -49,6 +54,7 @@ function mzsh_path_finalize() {
   candidates=(
     "${MZSH_PATH_SHIMS[@]}"
     "${MZSH_PATH_RUNTIMES[@]}"
+    "${MZSH_PATH_HOMEBREW[@]}"
     "${MZSH_PATH_APPLICATIONS[@]}"
     "${(@s/:/)PATH}"
   )
@@ -75,7 +81,5 @@ function mzsh_path_finalize() {
 }
 
 [[ -n ${MZSH_COMMAND_SHIM_DIR:-} ]] && mzsh_path_add_shim "$MZSH_COMMAND_SHIM_DIR"
-# User-installed executables (agy, agyp, mzsh) live here; without it they vanish
-# as soon as no ancestor process happens to carry the directory in PATH.
 mzsh_path_add_application "$HOME/.local/bin"
 return 0

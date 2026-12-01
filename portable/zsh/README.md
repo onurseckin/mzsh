@@ -45,11 +45,14 @@ architecture shared by `agyp`, `claudep`, and `railwayp`, see
 `runtime-paths`. A later interactive load preserves its shim-first,
 deduplicated PATH and adds no login-only duplicate state.
 
-The path module places `MZSH_COMMAND_SHIM_DIR` ahead of application and
-inherited PATH entries, ignores missing application directories, and
-canonicalizes equivalent existing absolute directory variants while preserving
-their first precedence. Application roots are supplied explicitly; no
-architecture-specific Homebrew default is assumed.
+The path module assembles `PATH` in explicit tiers: `MZSH_PATH_SHIMS` (safety and
+profile-router shims), `MZSH_PATH_RUNTIMES` (NVM and host-selected runtime
+symlinks), `MZSH_PATH_HOMEBREW` (Homebrew `bin`, `sbin`, and `opt/rustup/bin`),
+`MZSH_PATH_APPLICATIONS` (`$HOME/.local/bin`, Bun, Cargo, Android, and
+MacPorts), followed by inherited system `PATH` entries. Missing directories are
+ignored, and equivalent existing absolute directory variants are canonicalized
+while preserving their first precedence. Application roots are supplied
+explicitly; no architecture-specific Homebrew default is assumed.
 
 ## Variables and tool policy
 
@@ -111,7 +114,13 @@ effective owner.
 MZSH restores its own state after any module failure but cannot claim to roll
 back arbitrary third-party framework state created while that framework was
 sourced. The optional framework loader runs only in an interactive shell; a
-missing framework, theme, or plugin remains a no-op.
+missing framework, theme, or plugin remains a no-op. When
+`MZSH_HOMEBREW_EFFECTIVE_PREFIX` provides Homebrew-installed `powerlevel10k` or
+supported Zsh plugins (`fzf-tab`, `you-should-use`, `zsh-autosuggestions`,
+`zsh-vi-mode`, and `zsh-syntax-highlighting`), `oh-my-zsh.zsh` loads them from
+Homebrew ahead of `$ZSH_CUSTOM` (sourcing `zsh-syntax-highlighting` last with
+`ZSH_HIGHLIGHT_HIGHLIGHTERS_DIR`) and falls back to `$ZSH_CUSTOM` or `$ZSH`
+when Homebrew packages are absent.
 
 ## Optional FZF integration
 
