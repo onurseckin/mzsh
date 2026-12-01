@@ -29,7 +29,7 @@ The interactive manifest (`manifest.zsh`) enforces a fixed sequence:
 9. `android`: Adds Android SDK tools if configured.
 10. `runtime-paths`: Integrates generic user runtime symlinks ahead of Homebrew.
 11. `completion-directories`: Registers completion fpaths.
-12. `oh-my-zsh`: Loads Oh My Zsh and prefers Homebrew-installed Zsh plugins (`fzf-tab`, `you-should-use`, `zsh-autosuggestions`, `zsh-vi-mode`, and `zsh-syntax-highlighting` last) and `powerlevel10k`, falling back to `$ZSH_CUSTOM` and `$ZSH` when absent.
+12. `oh-my-zsh`: Loads Oh My Zsh and prefers Homebrew-installed Zsh plugins (`you-should-use`, `fzf-tab`, `zsh-autosuggestions`, `zsh-syntax-highlighting`, and `zsh-vi-mode` in manifest order so `zsh-syntax-highlighting` initializes before `zsh-vi-mode` wraps `zle-line-pre-redraw`) and `powerlevel10k`, falling back to `$ZSH_CUSTOM` and `$ZSH` when absent.
 13. `completion`: Runs single cached `compinit` if framework did not initialize.
 14. `prompt-vi`: Configures prompt and vi keybindings.
 15. `aliases`: Registers standard aliases.

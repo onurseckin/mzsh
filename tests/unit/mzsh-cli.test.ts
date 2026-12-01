@@ -102,6 +102,7 @@ describe('MZSH managed CLI', () => {
       repositoryRoot: '/checkout',
       write: (message: string) => output.push(message),
       probes: { collect: () => snapshot },
+      inventory: { collect: () => [] },
     };
     expect(runMzshCli(['audit', '--json'], dependencies)).toBe(0);
     expect(output[0]).toContain('REPOSITORY_MISSING');

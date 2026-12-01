@@ -68,7 +68,6 @@ export ZSH_TMUX_CONFIG="$HOME/.tmux.conf"
 
 typeset -a mzsh_requested_plugins mzsh_available_plugins mzsh_user_plugins mzsh_brew_plugin_names mzsh_brew_plugin_files
 typeset -A mzsh_seen_plugins
-typeset mzsh_brew_syntax_file=""
 typeset mzsh_brew_theme_file=""
 typeset mzsh_brew_candidate=""
 mzsh_user_plugins=("${plugins[@]}")
@@ -85,12 +84,8 @@ for mzsh_plugin in "${mzsh_requested_plugins[@]}"; do
   (( ${+mzsh_seen_plugins[$mzsh_plugin]} )) && continue
   mzsh_seen_plugins[$mzsh_plugin]=1
   if mzsh_brew_candidate="$(_mzsh_brew_zsh_plugin_file "$mzsh_plugin")"; then
-    if [[ "$mzsh_plugin" == "zsh-syntax-highlighting" ]]; then
-      mzsh_brew_syntax_file="$mzsh_brew_candidate"
-    else
-      mzsh_brew_plugin_names+=("$mzsh_plugin")
-      mzsh_brew_plugin_files+=("$mzsh_brew_candidate")
-    fi
+    mzsh_brew_plugin_names+=("$mzsh_plugin")
+    mzsh_brew_plugin_files+=("$mzsh_brew_candidate")
     continue
   fi
   if [[ -d "$mzsh_custom_plugins/$mzsh_plugin" ]] && \
@@ -133,7 +128,7 @@ fi
 
 source "$ZSH/oh-my-zsh.sh" || {
   unset mzsh_module_directory mzsh_omz_root mzsh_user_plugins mzsh_requested_plugins mzsh_available_plugins mzsh_seen_plugins mzsh_plugin mzsh_custom_plugins mzsh_custom_themes
-  unset mzsh_brew_plugin_names mzsh_brew_plugin_files mzsh_brew_syntax_file mzsh_brew_theme_file mzsh_brew_candidate
+  unset mzsh_brew_plugin_names mzsh_brew_plugin_files mzsh_brew_theme_file mzsh_brew_candidate
   unset -f _mzsh_brew_zsh_plugin_file 2>/dev/null || true
   return 1
 }
@@ -142,36 +137,28 @@ unset -f command_not_found_handler homebrew_command_not_found_handle 2>/dev/null
 
 typeset -ga MZSH_HOMEBREW_ZSH_PLUGINS=()
 typeset -g MZSH_HOMEBREW_ZSH_THEME=""
-typeset mzsh_brew_index
+typeset mzsh_brew_index mzsh_brew_name mzsh_brew_hl_dir
 for (( mzsh_brew_index = 1; mzsh_brew_index <= ${#mzsh_brew_plugin_files[@]}; ++mzsh_brew_index )); do
+  mzsh_brew_name="${mzsh_brew_plugin_names[$mzsh_brew_index]}"
+  if [[ "$mzsh_brew_name" == "zsh-syntax-highlighting" ]]; then
+    mzsh_brew_hl_dir="${MZSH_HOMEBREW_EFFECTIVE_PREFIX}/share/zsh-syntax-highlighting/highlighters"
+    if [[ -d "$mzsh_brew_hl_dir" ]]; then
+      export ZSH_HIGHLIGHT_HIGHLIGHTERS_DIR="$mzsh_brew_hl_dir"
+    fi
+  fi
   source "${mzsh_brew_plugin_files[$mzsh_brew_index]}" || {
     unset mzsh_module_directory mzsh_omz_root mzsh_user_plugins mzsh_requested_plugins mzsh_available_plugins mzsh_seen_plugins mzsh_plugin mzsh_custom_plugins mzsh_custom_themes
-    unset mzsh_brew_plugin_names mzsh_brew_plugin_files mzsh_brew_syntax_file mzsh_brew_theme_file mzsh_brew_candidate mzsh_brew_index
+    unset mzsh_brew_plugin_names mzsh_brew_plugin_files mzsh_brew_theme_file mzsh_brew_candidate mzsh_brew_index mzsh_brew_name mzsh_brew_hl_dir
     unset -f _mzsh_brew_zsh_plugin_file 2>/dev/null || true
     return 1
   }
-  MZSH_HOMEBREW_ZSH_PLUGINS+=("${mzsh_brew_plugin_names[$mzsh_brew_index]}")
+  MZSH_HOMEBREW_ZSH_PLUGINS+=("$mzsh_brew_name")
 done
-
-if [[ -n "$mzsh_brew_syntax_file" ]]; then
-  typeset mzsh_brew_hl_dir="${MZSH_HOMEBREW_EFFECTIVE_PREFIX}/share/zsh-syntax-highlighting/highlighters"
-  if [[ -d "$mzsh_brew_hl_dir" ]]; then
-    export ZSH_HIGHLIGHT_HIGHLIGHTERS_DIR="$mzsh_brew_hl_dir"
-  fi
-  unset mzsh_brew_hl_dir
-  source "$mzsh_brew_syntax_file" || {
-    unset mzsh_module_directory mzsh_omz_root mzsh_user_plugins mzsh_requested_plugins mzsh_available_plugins mzsh_seen_plugins mzsh_plugin mzsh_custom_plugins mzsh_custom_themes
-    unset mzsh_brew_plugin_names mzsh_brew_plugin_files mzsh_brew_syntax_file mzsh_brew_theme_file mzsh_brew_candidate mzsh_brew_index
-    unset -f _mzsh_brew_zsh_plugin_file 2>/dev/null || true
-    return 1
-  }
-  MZSH_HOMEBREW_ZSH_PLUGINS+=("zsh-syntax-highlighting")
-fi
 
 if [[ -n "$mzsh_brew_theme_file" ]]; then
   source "$mzsh_brew_theme_file" || {
     unset mzsh_module_directory mzsh_omz_root mzsh_user_plugins mzsh_requested_plugins mzsh_available_plugins mzsh_seen_plugins mzsh_plugin mzsh_custom_plugins mzsh_custom_themes
-    unset mzsh_brew_plugin_names mzsh_brew_plugin_files mzsh_brew_syntax_file mzsh_brew_theme_file mzsh_brew_candidate mzsh_brew_index
+    unset mzsh_brew_plugin_names mzsh_brew_plugin_files mzsh_brew_theme_file mzsh_brew_candidate mzsh_brew_index mzsh_brew_name mzsh_brew_hl_dir
     unset -f _mzsh_brew_zsh_plugin_file 2>/dev/null || true
     return 1
   }
@@ -184,7 +171,7 @@ fi
 
 typeset -g MZSH_OH_MY_ZSH_LOADED=1
 unset mzsh_module_directory mzsh_omz_root mzsh_user_plugins mzsh_requested_plugins mzsh_available_plugins mzsh_seen_plugins mzsh_plugin mzsh_custom_plugins mzsh_custom_themes
-unset mzsh_brew_plugin_names mzsh_brew_plugin_files mzsh_brew_syntax_file mzsh_brew_theme_file mzsh_brew_candidate mzsh_brew_index
+unset mzsh_brew_plugin_names mzsh_brew_plugin_files mzsh_brew_theme_file mzsh_brew_candidate mzsh_brew_index mzsh_brew_name mzsh_brew_hl_dir
 unset -f _mzsh_brew_zsh_plugin_file 2>/dev/null || true
 
 return 0

@@ -136,7 +136,7 @@ test('orders shims and runtime-paths ahead of Homebrew, and Homebrew bin, sbin, 
   );
 });
 
-test('prefers Homebrew zsh plugins and powerlevel10k over custom duplicates and sources syntax highlighting last', () => {
+test('prefers Homebrew zsh plugins and powerlevel10k over custom duplicates and sources syntax highlighting before zsh-vi-mode', () => {
   const fixture = createFixture();
   makeDirectory(fixture, 'home');
   makeDirectory(fixture, 'system');
@@ -243,14 +243,18 @@ test('prefers Homebrew zsh plugins and powerlevel10k over custom duplicates and 
   expect(errorOutputOf(result)).toBe('');
   expect(outputOf(result)).toContain('OMZ_PLUGINS=zsh-bat\n');
   expect(outputOf(result)).toContain(
-    'BREW_PLUGINS=you-should-use,fzf-tab,zsh-autosuggestions,zsh-vi-mode,zsh-syntax-highlighting\n'
+    'BREW_PLUGINS=you-should-use,fzf-tab,zsh-autosuggestions,zsh-syntax-highlighting,zsh-vi-mode\n'
   );
   expect(outputOf(result)).toContain('BREW_THEME=powerlevel10k\n');
   expect(outputOf(result)).toContain(
     `HL_DIR=${join(homebrew, 'share', 'zsh-syntax-highlighting', 'highlighters')}\n`
   );
   expect(outputOf(result)).toContain(
-    'ORDER=custom:zsh-bat,brew:you-should-use,brew:fzf-tab,brew:zsh-autosuggestions,brew:zsh-vi-mode,brew:zsh-syntax-highlighting,brew:powerlevel10k,\n'
+    'ORDER=custom:zsh-bat,brew:you-should-use,brew:fzf-tab,brew:zsh-autosuggestions,brew:zsh-syntax-highlighting,brew:zsh-vi-mode,brew:powerlevel10k,\n'
+  );
+  const loadedOrder = outputOf(result);
+  expect(loadedOrder.indexOf('brew:zsh-syntax-highlighting')).toBeLessThan(
+    loadedOrder.indexOf('brew:zsh-vi-mode')
   );
 });
 

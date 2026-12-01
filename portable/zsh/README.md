@@ -116,11 +116,12 @@ back arbitrary third-party framework state created while that framework was
 sourced. The optional framework loader runs only in an interactive shell; a
 missing framework, theme, or plugin remains a no-op. When
 `MZSH_HOMEBREW_EFFECTIVE_PREFIX` provides Homebrew-installed `powerlevel10k` or
-supported Zsh plugins (`fzf-tab`, `you-should-use`, `zsh-autosuggestions`,
-`zsh-vi-mode`, and `zsh-syntax-highlighting`), `oh-my-zsh.zsh` loads them from
-Homebrew ahead of `$ZSH_CUSTOM` (sourcing `zsh-syntax-highlighting` last with
-`ZSH_HIGHLIGHT_HIGHLIGHTERS_DIR`) and falls back to `$ZSH_CUSTOM` or `$ZSH`
-when Homebrew packages are absent.
+supported Zsh plugins (`you-should-use`, `fzf-tab`, `zsh-autosuggestions`,
+`zsh-syntax-highlighting`, and `zsh-vi-mode`), `oh-my-zsh.zsh` loads them from
+Homebrew ahead of `$ZSH_CUSTOM` in manifest order (setting
+`ZSH_HIGHLIGHT_HIGHLIGHTERS_DIR` and sourcing `zsh-syntax-highlighting` before
+`zsh-vi-mode` to avoid `add-zle-hook-widget` recursion) and falls back to
+`$ZSH_CUSTOM` or `$ZSH` when Homebrew packages are absent.
 
 ## Optional FZF integration
 
