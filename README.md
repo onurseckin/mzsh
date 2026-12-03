@@ -53,6 +53,11 @@ bun run mzsh -- env list
 bun run mzsh -- env get TOKEN_NAME
 bun run mzsh -- env set TOKEN_NAME
 
+# Inspect and manage cross-provider accounts, bundles, and profiles
+bun run mzsh -- accounts status
+bun run mzsh -- accounts provider list
+bun run mzsh -- accounts doctor
+
 # Launch the full-screen terminal interface
 bun run mzsh -- tui
 ```
@@ -72,4 +77,5 @@ bun run mzsh -- tui
 - [Architecture Decisions](docs/decisions/README.md): Numbered ADR records.
 - [Portable Shell Foundation](portable/zsh/README.md): Code-adjacent shell module and loader contracts.
 - [Profile Switchers](docs/reference/profile-switchers.md): Multi-account CLI switchers (`agyp`, `claudep`, `railwayp`), [architecture](docs/architecture/profile-switcher-apps.md), and [registration guide](docs/guide/register-a-profile-switcher-app.md).
+- [Unified Accounts Management](docs/architecture/unified-accounts-management.md): Cross-provider accounts coordinator (`mzsh accounts`), multi-tool bundles, custom provider registration, and `claudep` Homebrew/Desktop isolation.
 - [Development and Quality](docs/reference/development-quality.md): Toolchain commands, linting, and testing gates.

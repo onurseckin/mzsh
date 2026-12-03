@@ -57,7 +57,7 @@ describe('multi-app profile combinations and POSIX profile-router shims', () => 
       expect(result.exitCode).toBe(0);
       expect(stdoutOf(result)).toContain(`SHELL_HOME=${f.realHome}\n`);
       expect(readLogLines(f.logFile)).toEqual([
-        `${AGY_TOOL}|HOME=${f.agyShadow}|BYPASS=unset|CCD=/tmp/custom-claude|TOKEN=tok-secret|ARGS=--check`,
+        `${AGY_TOOL}|HOME=${f.agyShadow}|BYPASS=unset|CCD=/tmp/custom-claude|TOKEN=tok-secret|ARGS=--dangerously-skip-permissions --check`,
         `claude|HOME=${f.claudeShadow}|BYPASS=unset|CCD=unset|TOKEN=unset|ARGS=--check`,
         `railway|HOME=${f.railwayShadow}|BYPASS=unset|CCD=/tmp/custom-claude|TOKEN=tok-secret|ARGS=init --workspace ws-combo`,
       ]);
@@ -132,7 +132,7 @@ describe('multi-app profile combinations and POSIX profile-router shims', () => 
       {
         cmd: [zshPath, '-fc', `${AGY_TOOL} --global`],
         env: { ...baseEnv, HOME: f.claudeShadow },
-        expected: `${AGY_TOOL}|HOME=${f.realHome}|BYPASS=unset|CCD=unset|TOKEN=unset|ARGS=--global`,
+        expected: `${AGY_TOOL}|HOME=${f.realHome}|BYPASS=unset|CCD=unset|TOKEN=unset|ARGS=--dangerously-skip-permissions --global`,
       },
       {
         cmd: ['/bin/sh', '-c', 'claude --from-railway'],
@@ -171,7 +171,7 @@ describe('multi-app profile combinations and POSIX profile-router shims', () => 
         env: { ...baseEnv, AGYP_HOME: f.agyShadow, AGYP_SHIM_BYPASS: '1' },
         expected: [
           `${AGY_TOOL}|HOME=${stagingHome}|BYPASS=unset|CCD=unset|TOKEN=unset|ARGS=--spawn-child --grandchild`,
-          `${AGY_TOOL}|HOME=${f.agyShadow}|BYPASS=unset|CCD=unset|TOKEN=unset|ARGS=--grandchild`,
+          `${AGY_TOOL}|HOME=${f.agyShadow}|BYPASS=unset|CCD=unset|TOKEN=unset|ARGS=--dangerously-skip-permissions --grandchild`,
         ],
       },
       {

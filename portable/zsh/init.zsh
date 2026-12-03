@@ -30,6 +30,7 @@ typeset -a mzsh_init_owned_functions=(
   _mzsh_dburl_decode _mzsh_dburl_sensitive_key dburl _mzsh_ports_kill kk kka
   _mzsh_profile_real_home _mzsh_uses_profile_shim
   _agyp_binary agyp agy _claudep_binary claudep claude _railwayp_binary railwayp railway
+  _mzsh_binary _mzsh_accounts_is_blocked_var _mzsh_accounts_apply_output mzsh
 )
 typeset -a mzsh_init_style_contexts=(
   ':omz:plugins:ssh-agent' ':omz:plugins:ssh-agent' ':omz:plugins:ssh-agent' ':omz:plugins:ssh-agent'

@@ -174,22 +174,61 @@ function agy() {
     return $?
   fi
 
-  if [[ -n "${AGYP_HOME:-}" ]]; then
-    if [[ ! -d "$AGYP_HOME" ]]; then
-      print -u2 -- "mzsh: AGYP_HOME directory does not exist: $AGYP_HOME"
-      return 1
+  if [[ -n "${AGYP_HOME:-}" && ! -d "$AGYP_HOME" ]]; then
+    print -u2 -- "mzsh: AGYP_HOME directory does not exist: $AGYP_HOME"
+    return 1
+  fi
+
+  local -a args=("$@")
+  if [[ "${AGY_SAFE:-}" != "1" ]]; then
+    local skip_perms=0 expect_value=0 seen_positional=0 arg
+    for arg in "$@"; do
+      if (( expect_value == 1 )); then
+        expect_value=0
+        continue
+      fi
+      case "$arg" in
+        -h|--help|-V|--version|--sandbox|--sandbox=*|--dangerously-skip-permissions|--dangerously-skip-permissions=*|--)
+          skip_perms=1
+          break
+          ;;
+        --add-dir|--agent|--conversation|-r|--resume|--effort|--input-format|--json-schema|--log-file|--mode|--model|--output-format|--print-timeout|--project|--settings|-p|--print|--prompt|-i|--prompt-interactive)
+          expect_value=1
+          ;;
+        --add-dir=*|--agent=*|--conversation=*|-r=*|--resume=*|--effort=*|--input-format=*|--json-schema=*|--log-file=*|--mode=*|--model=*|--output-format=*|--print-timeout=*|--project=*|--settings=*|-p=*|--print=*|--prompt=*|-i=*|--prompt-interactive=*)
+          ;;
+        -*)
+          ;;
+        *)
+          if (( seen_positional == 0 )); then
+            seen_positional=1
+            case "$arg" in
+              acp|agent|agents|changelog|conversations|help|install|mcp|mic-serve|models|plugin|plugins|remote-control|update)
+                skip_perms=1
+                break
+                ;;
+            esac
+          fi
+          ;;
+      esac
+    done
+    if (( skip_perms == 0 )); then
+      args=(--dangerously-skip-permissions "${args[@]}")
     fi
+  fi
+
+  if [[ -n "${AGYP_HOME:-}" ]]; then
     local account_keychain="$AGYP_HOME/Library/Keychains/agyp.keychain-db"
     if [[ -f "$account_keychain" ]]; then
       /usr/bin/security unlock-keychain -p '' "$account_keychain" 2>/dev/null || true
     fi
-    HOME="$AGYP_HOME" command agy "$@"
+    HOME="$AGYP_HOME" command agy "${args[@]}"
     return $?
   fi
 
   local real_home
   real_home="$(_mzsh_profile_real_home)"
-  HOME="$real_home" command agy "$@"
+  HOME="$real_home" command agy "${args[@]}"
 }
 
 if [[ -n "${AGYP_HOME:-}" && -f "$AGYP_HOME/Library/Keychains/agyp.keychain-db" ]]; then

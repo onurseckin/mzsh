@@ -28,6 +28,7 @@ test('guides legacy lifecycle callers through the managed reversible workflow', 
     'bun run mzsh -- dag [workflow] [--workflow <string>] [--format <box|tree|compact>] [--critical-path] [--simulate] [--filter <status>] [--json]',
     'bun run mzsh -- config [--open-type <string>]',
     'bun run mzsh -- tui',
+    'bun run mzsh -- accounts [subcommand] [options]',
   ]);
   expect(installMessages.info.starting).toContain('bun run mzsh -- audit');
   expect(installMessages.errors.bootstrapFailed.action).toContain(
@@ -54,6 +55,7 @@ test('guides legacy lifecycle callers through the managed reversible workflow', 
     'bun run mzsh -- dag [workflow] [--workflow <string>] [--format <box|tree|compact>] [--critical-path] [--simulate] [--filter <status>] [--json]',
     'bun run mzsh -- config [--open-type <string>]',
     'bun run mzsh -- tui',
+    'bun run mzsh -- accounts [subcommand] [options]',
   ]);
   expect(checkoutLocalCommandLines).toEqual([
     '  bun run mzsh -- audit [--source /absolute/checkout] [--json]',
@@ -66,6 +68,7 @@ test('guides legacy lifecycle callers through the managed reversible workflow', 
     '  bun run mzsh -- dag [workflow] [--workflow <string>] [--format <box|tree|compact>] [--critical-path] [--simulate] [--filter <status>] [--json]',
     '  bun run mzsh -- config [--open-type <string>]',
     '  bun run mzsh -- tui',
+    '  bun run mzsh -- accounts [subcommand] [options]',
   ]);
 });
 

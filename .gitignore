@@ -5,6 +5,7 @@ bun.lockb
 # Build output
 dist/
 lib/
+*.bun-build
 
 # Environment files
 .env

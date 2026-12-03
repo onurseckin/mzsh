@@ -249,13 +249,13 @@ describe('portable Zsh boundaries and private state', () => {
     }
   });
 
-  test('loads agyp, claudep, railwayp, and shared profile shell functions in interactive shells', () => {
+  test('loads agyp, claudep, railwayp, accounts, and shared profile shell functions in interactive shells', () => {
     const fixture = createShellFixture();
     const script =
-      'function compinit() { return 0 }\nsource "$MZSH_ZSHRC" || exit 1\nprint -r -- "FNS=${+functions[_mzsh_profile_real_home]}:${+functions[_mzsh_uses_profile_shim]}:${+functions[_agyp_binary]}:${+functions[agyp]}:${+functions[agy]}:${+functions[_claudep_binary]}:${+functions[claudep]}:${+functions[claude]}:${+functions[_railwayp_binary]}:${+functions[railwayp]}:${+functions[railway]}"';
+      'function compinit() { return 0 }\nsource "$MZSH_ZSHRC" || exit 1\nprint -r -- "FNS=${+functions[_mzsh_profile_real_home]}:${+functions[_mzsh_uses_profile_shim]}:${+functions[_agyp_binary]}:${+functions[agyp]}:${+functions[agy]}:${+functions[_claudep_binary]}:${+functions[claudep]}:${+functions[claude]}:${+functions[_railwayp_binary]}:${+functions[railwayp]}:${+functions[railway]}:${+functions[_mzsh_binary]}:${+functions[mzsh]}"';
     const result = runZsh(fixture, ['-dfic'], script, { MZSH_ZSHRC: zshrcLoader });
     expect(result.exitCode).toBe(0);
-    expect(outputOf(result)).toContain('FNS=1:1:1:1:1:1:1:1:1:1:1\n');
+    expect(outputOf(result)).toContain('FNS=1:1:1:1:1:1:1:1:1:1:1:1:1\n');
   });
 
   test('railwayp wrapper evaluates only whitelisted exports and blocks shell injection', () => {

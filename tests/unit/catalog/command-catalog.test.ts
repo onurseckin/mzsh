@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import { describe, expect, test } from 'bun:test';
 import {
   catalog,
@@ -78,6 +79,7 @@ describe('command catalog', () => {
       'dag',
       'config',
       'tui',
+      'accounts',
     ]);
     expect(parseCatalogArgs(['setup'])).toEqual({ kind: 'setup', apply: false });
     expect(parseCatalogArgs(['inventory', 'runtimes', '--json'])).toEqual({
@@ -94,6 +96,49 @@ describe('command catalog', () => {
     expect(completion).toContain('--apply');
     expect(completion).toContain('inventory');
     expect(completion).toContain('--legacy-source');
+    expect(completion).toContain('CURRENT == 3');
+    expect(completion).toContain('CURRENT == 4');
+    expect(completion).toContain('bundle)');
+    expect(completion).toContain('profile)');
+    expect(completion).toContain('provider)');
+    expect(completion).toContain('help)');
+    for (const token of [
+      'menu:',
+      'status:',
+      'list:',
+      'use:',
+      'global:',
+      'clear:',
+      'bundle:',
+      'profile:',
+      'provider:',
+      'doctor:',
+      'git:',
+      'vercel:',
+      'agyp:',
+      'claudep:',
+      'railwayp:',
+      '--help:',
+      '--json:',
+      '--provider:',
+      '--global:',
+      '--workspace:',
+      '--clear-workspace:',
+      '--clean:',
+      '--set:',
+      '--unset:',
+      '--env:',
+      '--description:',
+      '--isolated:',
+      '--config-dir:',
+      '--name:',
+      '--bin:',
+      '--repair:',
+    ]) {
+      expect(completion).toContain(token);
+    }
+    const syntaxCheck = spawnSync('zsh', ['-n'], { input: completion, encoding: 'utf8' });
+    expect(syntaxCheck.status).toBe(0);
   });
 
   test('derives help and checkout usage from the bootstrap flag grammar', () => {

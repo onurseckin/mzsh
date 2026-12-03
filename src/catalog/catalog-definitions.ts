@@ -204,4 +204,13 @@ export const commands: readonly CatalogCommand[] = [
     tui: tui(['space', 't']),
     parser: { kind: 'tui', flags: [], positional: 'none' },
   },
+  {
+    name: 'accounts',
+    summary: 'Manage cross-provider CLI and desktop accounts, bundles, and shell profiles.',
+    risk: 'read-only',
+    available: true,
+    palette: { keywords: ['accounts', 'profiles', 'bundles', 'switch'] },
+    tui: tui(['space', 'p']),
+    parser: { kind: 'accounts', flags: [], positional: 'accounts-operation' },
+  },
 ];

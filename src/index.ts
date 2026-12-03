@@ -6,6 +6,7 @@ import { appMessages, formatMessage } from './messages';
 import { type OpenType, getAvailableOpenTypes, getOpenConfig, isValidOpenType } from './openConfig';
 import { runMzshCli } from './cli/run-cli';
 import type { RunMzshCliDependencies } from './cli/run-cli';
+import { runAccountsCli } from './cli/accounts/accounts-cli';
 import { catalog, renderCatalogUsage } from './catalog/command-catalog';
 import { createCommanderAdapter } from './catalog/commander-adapter';
 import { resolveRealHome } from './domain/profile-switcher/real-home';
@@ -32,8 +33,11 @@ export function managedRepositoryRoot(moduleDirectory: string): string {
 }
 
 export function isManagedCliRoute(args: readonly string[]): boolean {
+  const first = args[0] ?? '';
   return (
-    catalog.has(args[0] ?? '') ||
+    catalog.has(first) ||
+    first === 'accounts' ||
+    first === 'account' ||
     args.some((arg) => ['--update', '--reinstall', '--uninst'].includes(arg))
   );
 }
@@ -109,11 +113,19 @@ export default class ZshrcManager extends Command {
       const managedArgs = this.argv || process.argv.slice(2);
       if (isManagedCliRoute(managedArgs)) {
         const realHome = resolveRealHome();
+        const xdgConfigHome = process.env.XDG_CONFIG_HOME ?? join(realHome, '.config');
+        if (managedArgs[0] === 'accounts' || managedArgs[0] === 'account') {
+          process.exitCode = await runAccountsCli(managedArgs.slice(1), {
+            realHome,
+            xdgConfigHome,
+          });
+          return;
+        }
         process.exitCode = runMzshCli(
           managedArgs,
           createManagedCliDependencies({
             home: realHome,
-            xdgConfig: process.env.XDG_CONFIG_HOME ?? `${realHome}/.config`,
+            xdgConfig: xdgConfigHome,
             xdgCache: process.env.XDG_CACHE_HOME ?? `${realHome}/.cache`,
             repositoryRoot: managedRepositoryRoot(__dirname),
             write: (message) => console.log(message),

@@ -20,6 +20,9 @@ const BARE_CONSTRUCTIONS = [
   'new RailwaypCliAdapter()',
   'new RailwaypBackups()',
   'new RailwaypRecovery()',
+  'new AccountsPaths()',
+  'new AccountsProviderBridge()',
+  'new AccountsService()',
 ];
 
 const GUARDED_CONSTRUCTIONS: readonly { construction: string; requires: string }[] = [

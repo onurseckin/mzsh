@@ -25,6 +25,7 @@ export type CatalogParser =
   | { kind: 'dag'; flags: readonly CatalogFlag[]; positional: 'optional-workflow' }
   | { kind: 'config'; flags: readonly CatalogFlag[]; positional: 'none' }
   | { kind: 'tui'; flags: readonly CatalogFlag[]; positional: 'none' }
+  | { kind: 'accounts'; flags: readonly CatalogFlag[]; positional: 'accounts-operation' }
   | { kind: 'placeholder'; flags: readonly CatalogFlag[]; positional: 'none' };
 
 export type CatalogPaletteMetadata = {
@@ -141,6 +142,15 @@ export type CatalogCommand =
       palette: CatalogPaletteMetadata;
       tui: CatalogTuiMetadata;
       parser: Extract<CatalogParser, { kind: 'dag' }>;
+    }
+  | {
+      name: 'accounts';
+      summary: string;
+      risk: CommandRisk;
+      available: true;
+      palette: CatalogPaletteMetadata;
+      tui: CatalogTuiMetadata;
+      parser: Extract<CatalogParser, { kind: 'accounts' }>;
     };
 
 export type CatalogCommandName = CatalogCommand['name'];
@@ -162,6 +172,7 @@ export type ManagedCommand =
     }
   | { kind: 'config'; openType?: string }
   | { kind: 'tui' }
+  | { kind: 'accounts'; args: readonly string[] }
   | (MutationCommand & { kind: 'setup' })
   | (MutationCommand & { kind: 'bootstrap'; source: string; legacySource?: string })
   | (MutationCommand & { kind: 'update' })

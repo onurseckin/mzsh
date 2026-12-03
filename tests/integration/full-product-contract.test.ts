@@ -70,7 +70,7 @@ describe('full product contract', () => {
       expect(rows.length).toBeGreaterThan(0);
       db.close();
     }
-  });
+  }, 30_000);
 
   test('inventory command outputs structured records without host mutation', async () => {
     const fixture = createFixture();

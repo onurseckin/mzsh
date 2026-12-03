@@ -21,6 +21,7 @@ export const PORTABLE_INTERACTIVE_MODULE_ORDER = [
   'agyp',
   'claudep',
   'railwayp',
+  'accounts',
   'private',
 ] as const;
 

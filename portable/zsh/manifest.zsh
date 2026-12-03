@@ -25,6 +25,7 @@ typeset -a mzsh_framework_modules=(
   agyp
   claudep
   railwayp
+  accounts
   private
 )
 

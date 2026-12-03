@@ -26,6 +26,7 @@ import { InventoryProbes } from '../infrastructure/inventory-probes';
 import { readMachineManifest } from '../infrastructure/manifest-reader';
 import { ZshPreflight } from '../infrastructure/zsh-preflight';
 import { parseArguments } from './parse-arguments';
+import { renderAccountsHelp } from './accounts/accounts-help';
 import { runDagCommand } from './dag-command';
 import { runEnvironmentCommand } from './environment-command';
 import { runLifecycleCommand } from './setup-command';
@@ -200,6 +201,10 @@ export function runMzshCli(args: readonly string[], dependencies: RunMzshCliDepe
       return 2;
     }
     dependencies.tui.launch({ screen: 'config' });
+    return 0;
+  }
+  if (parsed.kind === 'accounts') {
+    dependencies.write(renderAccountsHelp().text);
     return 0;
   }
   if (parsed.kind === 'env') return runEnvironmentCommand(parsed, dependencies);

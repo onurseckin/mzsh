@@ -61,7 +61,7 @@ describe('portable runtime paths and safety shims', () => {
       expect(lstatSync(join(shims, name)).isSymbolicLink()).toBe(true);
       expect(readlinkSync(join(shims, name))).toBe('shim-runner');
     }
-    for (const name of [agyCommand, 'claude', 'railway']) {
+    for (const name of [agyCommand, 'claude', 'railway', 'vercel']) {
       expect(lstatSync(join(shims, name)).isSymbolicLink()).toBe(true);
       expect(readlinkSync(join(shims, name))).toBe('profile-shim-runner');
     }

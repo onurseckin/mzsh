@@ -33,12 +33,14 @@ order. Its successful module trace is: `observability`, `path`,
 `safety-shims`, `macports`, `homebrew`, `bun`, `nvm`, `rust`, `android`,
 `runtime-paths`, `completion-directories`, `oh-my-zsh`, `completion`,
 `prompt-vi`, `aliases`, `search`, `history`, `dburl`, `ports-manager`, `agyp`,
-`claudep`, `railwayp`, and `private`. PATH finalizes exactly once after
+`claudep`, `railwayp`, `accounts`, and `private`. PATH finalizes exactly once after
 `completion-directories`, before the framework. The private module is last.
 
 For the three-layer Zsh wrapper, PATH profile-router shim, and standalone CLI
 architecture shared by `agyp`, `claudep`, and `railwayp`, see
-[Profile switcher apps](../../docs/architecture/profile-switcher-apps.md).
+[Profile switcher apps](../../docs/architecture/profile-switcher-apps.md). For
+the cross-provider `mzsh accounts` wrapper, `vercel` shim routing, and bundle
+architecture, see [Unified accounts management](../../docs/architecture/unified-accounts-management.md).
 
 `login-manifest.zsh` deliberately uses the strict subset `observability`,
 `path`, `safety-shims`, `macports`, `homebrew`, `bun`, `rust`, `android`, and
@@ -130,6 +132,44 @@ generated shell text. To opt in, set `MZSH_FZF_SHELL_DIR` to a trusted local,
 non-symlink directory containing regular readable `key-bindings.zsh` and
 `completion.zsh` files. MZSH sources only those static files and does not
 install FZF, search package-manager paths, or contact the network at startup.
+
+## Unified accounts wrapper and shim
+
+`modules/accounts.zsh` loads only in interactive Zsh sessions (`[[ -o interactive ]] || return 0`)
+and defines `_mzsh_binary`, `_mzsh_accounts_is_blocked_var`,
+`_mzsh_accounts_apply_output`, and `mzsh()`. All four functions are tracked in
+`init.zsh` (`mzsh_init_owned_functions`) for idempotent startup and rollback.
+
+- **Binary resolution**: `_mzsh_binary` checks `$MZSH_BIN`, `whence -p mzsh`,
+  `$HOME/.local/bin/mzsh`, `$(_mzsh_profile_real_home)/.local/bin/mzsh`, and the
+  checkout-local `bin/run-standalone.ts` entrypoint (invoked through `bun`).
+- **Direct passthrough**: Non-`accounts` commands (such as `audit`, `inventory`, or
+  `env`) and any `accounts`/`account` invocation containing `-j`, `--json`, `-h`,
+  `--help`, or `help` run directly without capturing stdout.
+- **Zero-`eval` shell application**: For state-changing `accounts` invocations
+  exiting `0`, `_mzsh_accounts_apply_output` parses each stdout line with strict
+  regular expressions and applies variables using `typeset -gx` and `unset`
+  without ever calling `eval`. Protected shell and dynamic-loader variables
+  (`PATH`, `HOME`, `SHELL`, `USER`, `LOGNAME`, `IFS`, `ENV`, `BASH_ENV`,
+  `ZDOTDIR`, `FPATH`, `LD_*`, `DYLD_*`, `NODE_OPTIONS`, `BUN_OPTIONS`,
+  `PYTHONSTARTUP`, `PYTHONPATH`, `PROMPT_COMMAND`, `PERL5OPT`, `RUBYOPT`,
+  `GIT_EXEC_PATH`), unquoted metacharacters, and malformed assignment lines are
+  ignored; non-assignment output lines are printed literally with `print -r --`.
+
+`shims/vercel` (symlinked to `shims/profile-shim-runner`) intercepts `vercel`
+across both interactive and non-interactive child processes without invoking Bun
+on the hot path:
+
+- **One-shot bypass and explicit flag suppression**: Setting
+  `MZSH_VERCEL_SHIM_BYPASS=1` unsets the variable and executes the real `vercel`
+  binary untouched. When `-Q`, `--global-config`, `--global-config=*`, `-h`,
+  `--help`, `-v`, `--version`, or `--` appears in arguments, no flag is injected.
+- **`--global-config` routing**: Otherwise, the shim reads
+  `MZSH_VERCEL_CONFIG_DIR` (shell-scoped override) or, when unset, trims the
+  first line of
+  `${XDG_CONFIG_HOME:-$real_home/.config}/mzsh/accounts/active-vercel-config-dir`
+  (global default synced by `AccountsStore`) and executes the real `vercel`
+  binary with `--global-config "$vercel_dir"` prepended.
 
 ## Local private boundary
 

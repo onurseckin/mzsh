@@ -59,7 +59,9 @@ function formatUsage(command: CatalogCommand, style: CatalogUsageStyle): string 
           ? ' [workflow]'
           : command.parser.positional === 'environment-operation'
             ? ' <list|get|set> [name]'
-            : '';
+            : command.parser.positional === 'accounts-operation'
+              ? ' [subcommand] [options]'
+              : '';
   const flags = command.parser.flags
     .map((flag) => {
       const value = formatFlagValue(flag, style);
@@ -101,6 +103,9 @@ export function parseCatalogArgs(args: readonly string[]): CatalogParseResult {
   if (name === undefined) return { kind: 'unmanaged' };
   if (!catalog.has(name)) return { kind: 'usage-error', code: 'unknown-command' };
   const command = catalog.require(name);
+  if (command.parser.kind === 'accounts') {
+    return { kind: 'accounts', args: args.slice(1) };
+  }
   const values = new Map<CatalogFlag['name'], string | true>();
   const positionals: string[] = [];
   for (let index = 1; index < args.length; index += 1) {

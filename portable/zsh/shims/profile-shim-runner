@@ -120,11 +120,47 @@ agy)
 		unset AGYP_SHIM_BYPASS
 		exec "$real_command" "$@"
 	fi
-	if [ -n "${AGYP_HOME:-}" ]; then
-		if [ ! -d "$AGYP_HOME" ]; then
-			printf 'mzsh: AGYP_HOME directory does not exist: %s\n' "$AGYP_HOME" >&2
-			exit 1
+	if [ -n "${AGYP_HOME:-}" ] && [ ! -d "$AGYP_HOME" ]; then
+		printf 'mzsh: AGYP_HOME directory does not exist: %s\n' "$AGYP_HOME" >&2
+		exit 1
+	fi
+	if [ "${AGY_SAFE:-}" != "1" ]; then
+		skip_perms=0
+		expect_value=0
+		seen_positional=0
+		for arg in "$@"; do
+			if [ "$expect_value" -eq 1 ]; then
+				expect_value=0
+				continue
+			fi
+			case $arg in
+			-h | --help | -V | --version | --sandbox | --sandbox=* | --dangerously-skip-permissions | --dangerously-skip-permissions=* | --)
+				skip_perms=1
+				break
+				;;
+			--add-dir | --agent | --conversation | -r | --resume | --effort | --input-format | --json-schema | --log-file | --mode | --model | --output-format | --print-timeout | --project | --settings | -p | --print | --prompt | -i | --prompt-interactive)
+				expect_value=1
+				;;
+			--add-dir=* | --agent=* | --conversation=* | -r=* | --resume=* | --effort=* | --input-format=* | --json-schema=* | --log-file=* | --mode=* | --model=* | --output-format=* | --print-timeout=* | --project=* | --settings=* | -p=* | --print=* | --prompt=* | -i=* | --prompt-interactive=*) ;;
+			-*) ;;
+			*)
+				if [ "$seen_positional" -eq 0 ]; then
+					seen_positional=1
+					case $arg in
+					acp | agent | agents | changelog | conversations | help | install | mcp | mic-serve | models | plugin | plugins | remote-control | update)
+						skip_perms=1
+						break
+						;;
+					esac
+				fi
+				;;
+			esac
+		done
+		if [ "$skip_perms" -eq 0 ]; then
+			set -- --dangerously-skip-permissions "$@"
 		fi
+	fi
+	if [ -n "${AGYP_HOME:-}" ]; then
 		account_keychain="$AGYP_HOME/Library/Keychains/agyp.keychain-db"
 		if [ -f "$account_keychain" ]; then
 			/usr/bin/security unlock-keychain -p '' "$account_keychain" 2>/dev/null || true
@@ -224,6 +260,35 @@ railway)
 	if [ -n "$target_home" ]; then
 		HOME=$target_home
 		export HOME
+	fi
+	exec "$real_command" "$@"
+	;;
+vercel)
+	if [ "${MZSH_VERCEL_SHIM_BYPASS:-}" = "1" ]; then
+		unset MZSH_VERCEL_SHIM_BYPASS
+		exec "$real_command" "$@"
+	fi
+	skip_vc=0
+	for arg in "$@"; do
+		case $arg in
+		-Q | --global-config | --global-config=* | -h | --help | -v | --version | --)
+			skip_vc=1
+			break
+			;;
+		esac
+	done
+	vercel_dir=${MZSH_VERCEL_CONFIG_DIR:-}
+	if [ "$skip_vc" -eq 0 ] && [ -z "$vercel_dir" ]; then
+		resolve_real_home
+		vc_file=${XDG_CONFIG_HOME:-$real_home/.config}/mzsh/accounts/active-vercel-config-dir
+		if [ -f "$vc_file" ] && [ -r "$vc_file" ]; then
+			IFS= read -r vc_raw <"$vc_file" || true
+			trim_ws "$vc_raw"
+			vercel_dir=$trimmed
+		fi
+	fi
+	if [ "$skip_vc" -eq 0 ] && [ -n "$vercel_dir" ]; then
+		exec "$real_command" --global-config "$vercel_dir" "$@"
 	fi
 	exec "$real_command" "$@"
 	;;
