@@ -3,6 +3,12 @@ import type { ClaudepVault } from '../../domain/claudep/claudep-vault';
 import type { BackupStatus, ClaudepBackups } from './claudep-backups';
 import { ClaudepKeychain } from './claudep-keychain';
 import type { ClaudepShadowHome } from './claudep-shadow-home';
+import { ClaudepDesktopProfile, type DesktopProfileHealth } from './isolation/desktop-profile';
+import {
+  inspectClaudeInstallDrift,
+  repairClaudeInstallDrift,
+  type ClaudeInstallDriftReport,
+} from './isolation/install-health';
 
 export interface AccountHealth {
   email: string;
@@ -15,9 +21,19 @@ export interface AccountHealth {
   staleExcludedSymlinks: string[];
 }
 
+export interface EnvironmentHealth {
+  installDrift: ClaudeInstallDriftReport;
+  desktopProfile: DesktopProfileHealth;
+}
+
 export interface RepairAction {
   email: string;
   action: string;
+}
+
+export interface ClaudepRecoveryOptions {
+  claudeBinary?: string;
+  desktopProfile?: ClaudepDesktopProfile;
 }
 
 export class ClaudepRecovery {
@@ -26,19 +42,33 @@ export class ClaudepRecovery {
   private readonly keychain: ClaudepKeychain;
   private readonly shadowHome: ClaudepShadowHome;
   private readonly backups: ClaudepBackups;
+  private readonly claudeBinary: string | undefined;
+  private readonly desktopProfile: ClaudepDesktopProfile;
 
   constructor(
     paths: ClaudepPaths,
     vault: ClaudepVault,
     keychain: ClaudepKeychain,
     shadowHome: ClaudepShadowHome,
-    backups: ClaudepBackups
+    backups: ClaudepBackups,
+    options: ClaudepRecoveryOptions = {}
   ) {
     this.paths = paths;
     this.vault = vault;
     this.keychain = keychain;
     this.shadowHome = shadowHome;
     this.backups = backups;
+    this.claudeBinary = options.claudeBinary;
+    this.desktopProfile = options.desktopProfile ?? new ClaudepDesktopProfile(paths);
+  }
+
+  private statePaths(): string[] {
+    return [
+      this.paths.realClaudeStatePath,
+      ...this.vault
+        .listAccounts()
+        .map((account) => this.paths.shadowClaudeStatePath(account.email)),
+    ];
   }
 
   public inspect(): AccountHealth[] {
@@ -60,8 +90,23 @@ export class ClaudepRecovery {
     });
   }
 
-  public static needsRepair(health: readonly AccountHealth[]): boolean {
-    return health.some(
+  public inspectEnvironment(
+    globalAccount: string | null = this.vault.getGlobalAccount()
+  ): EnvironmentHealth {
+    return {
+      installDrift: inspectClaudeInstallDrift(this.statePaths(), {
+        claudeBinary: this.claudeBinary,
+        realHome: this.paths.realHome,
+      }),
+      desktopProfile: this.desktopProfile.inspect(globalAccount),
+    };
+  }
+
+  public static needsRepair(
+    health: readonly AccountHealth[],
+    environment?: EnvironmentHealth
+  ): boolean {
+    const accountNeedsRepair = health.some(
       (entry) =>
         !entry.sandboxReady ||
         !entry.hasCredential ||
@@ -69,6 +114,14 @@ export class ClaudepRecovery {
         !entry.backups.login ||
         entry.staleExcludedSymlinks.length > 0
     );
+    if (accountNeedsRepair || environment === undefined) {
+      return accountNeedsRepair;
+    }
+    const desktopNeedsRepair =
+      environment.desktopProfile.status === 'unlinked-real-dir' ||
+      environment.desktopProfile.status === 'dangling' ||
+      environment.desktopProfile.status === 'mismatched';
+    return environment.installDrift.staleStatePaths.length > 0 || desktopNeedsRepair;
   }
 
   public repair(layered: boolean): RepairAction[] {
@@ -114,6 +167,30 @@ export class ClaudepRecovery {
           actions.push({ email, action: 'added a copy to the login keychain' });
         }
       }
+    }
+
+    const driftRepair = repairClaudeInstallDrift(this.statePaths(), {
+      claudeBinary: this.claudeBinary,
+      realHome: this.paths.realHome,
+    });
+    if (driftRepair.repairedPaths.length > 0) {
+      actions.push({
+        email: 'global',
+        action: `reconciled ${driftRepair.repairedPaths.length} stale native install state file(s) to ${driftRepair.info.installMode}`,
+      });
+    }
+
+    const globalAccount = this.vault.getGlobalAccount();
+    const desktopOutcome = this.desktopProfile.repairGlobalDesktop(globalAccount);
+    if (desktopOutcome !== null) {
+      actions.push({
+        email: globalAccount ?? 'global',
+        action: desktopOutcome.switched
+          ? desktopOutcome.adoptedInitialDir
+            ? 'adopted Claude Desktop profile directory and linked global profile'
+            : 'linked Claude Desktop directory to global profile'
+          : desktopOutcome.message,
+      });
     }
     return actions;
   }

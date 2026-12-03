@@ -233,10 +233,20 @@ export class ClaudepHandlers {
     const sessions = await this.service.quota.discoverLiveSessions();
     const repairs = repair ? this.service.repairAccounts() : [];
     const health = this.service.inspectAccounts();
+    const environment = this.service.inspectEnvironment();
+    const needsRepair = ClaudepRecovery.needsRepair(health, environment);
 
     const lines = [
       `vault             ${this.service.paths.vaultRoot}`,
       `keychain mode     ${this.service.layered ? 'layered (falls back to login keychain)' : 'strict'}`,
+      `claude install    ${environment.installDrift.installMode}${
+        environment.installDrift.staleStatePaths.length > 0
+          ? ` (STALE native metadata in ${environment.installDrift.staleStatePaths.length} state file(s))`
+          : ''
+      }`,
+      `claude desktop    ${environment.desktopProfile.status}${
+        environment.desktopProfile.appRunning ? ' (running)' : ''
+      }`,
       `this shell        ${scope.sessionAccount ?? '(unset)'}`,
       `global default    ${scope.globalAccount ?? '(none)'}`,
       `accounts          ${health.length}`,
@@ -283,10 +293,10 @@ export class ClaudepHandlers {
       }
     } else if (repair) {
       lines.push('', 'repairs', '  nothing needed — every account is whole');
-    } else if (ClaudepRecovery.needsRepair(health)) {
+    } else if (needsRepair) {
       lines.push(
         '',
-        'run `claudep doctor --repair` to restore missing sign-ins and complete copies'
+        'run `claudep doctor --repair` to repair install state, desktop link, sign-ins, and copies'
       );
     }
     lines.push('', `backup store  ${this.service.paths.backupKeychain}`);
@@ -298,11 +308,13 @@ export class ClaudepHandlers {
         vault: this.service.paths.vaultRoot,
         backupStore: this.service.paths.backupKeychain,
         keychainMode: this.service.layered ? 'layered' : 'strict',
+        installDrift: environment.installDrift,
+        desktopProfile: environment.desktopProfile,
         sessionAccount: scope.sessionAccount,
         globalAccount: scope.globalAccount,
         liveSessions: serializeSessions(sessions),
         accounts: health.map(serializeHealth),
-        needsRepair: ClaudepRecovery.needsRepair(health),
+        needsRepair,
         repairs,
       },
     };

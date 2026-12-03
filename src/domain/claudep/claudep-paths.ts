@@ -52,6 +52,18 @@ export class ClaudepPaths {
     return join(this.shadowHome(email), '.claude.json');
   }
 
+  public desktopProfileDir(email: string): string {
+    return join(this.accountDir(email), 'desktop', 'Claude');
+  }
+
+  public get sharedDesktopConfigPath(): string {
+    return join(this.vaultRoot, 'shared-claude-desktop-config.json');
+  }
+
+  public get realClaudeDesktopDir(): string {
+    return join(this.realHome, 'Library', 'Application Support', 'Claude');
+  }
+
   public get realClaudeDir(): string {
     return join(this.realHome, '.claude');
   }
@@ -77,7 +89,11 @@ export class ClaudepPaths {
   }
 
   public get excludedLibraryEntries(): readonly string[] {
-    return ['Keychains', 'Preferences'];
+    return ['Keychains', 'Preferences', 'Application Support'];
+  }
+
+  public get excludedApplicationSupportEntries(): readonly string[] {
+    return ['Claude'];
   }
 
   public get excludedPreferenceEntries(): readonly string[] {

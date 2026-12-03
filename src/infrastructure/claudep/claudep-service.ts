@@ -17,12 +17,18 @@ import { ClaudepKeychain } from './claudep-keychain';
 import { ClaudepProvisioning } from './claudep-provisioning';
 import { ClaudepQuotaProbe } from './claudep-quota-probe';
 import { ClaudepQuotaService, type AccountQuota } from './claudep-quota-service';
-import { ClaudepRecovery, type AccountHealth, type RepairAction } from './claudep-recovery';
+import {
+  ClaudepRecovery,
+  type AccountHealth,
+  type EnvironmentHealth,
+  type RepairAction,
+} from './claudep-recovery';
 import { ClaudepShadowHome } from './claudep-shadow-home';
+import { ClaudepDesktopProfile } from './isolation/desktop-profile';
 
 const SESSION_ACCOUNT_VARIABLE = 'CLAUDEP_ACCOUNT';
 
-export type { AccountHealth, RepairAction };
+export type { AccountHealth, EnvironmentHealth, RepairAction };
 
 export interface ClaudepServiceDependencies {
   paths?: ClaudepPaths;
@@ -33,6 +39,8 @@ export interface ClaudepServiceDependencies {
   quota?: ClaudepQuotaService;
   provisioning?: ClaudepProvisioning;
   backups?: ClaudepBackups;
+  desktopProfile?: ClaudepDesktopProfile;
+  claudeBinary?: string;
 }
 
 export class ClaudepService {
@@ -44,12 +52,19 @@ export class ClaudepService {
   private readonly provisioning: ClaudepProvisioning;
   private readonly backups: ClaudepBackups;
   private readonly recovery: ClaudepRecovery;
+  private readonly desktopProfile: ClaudepDesktopProfile;
 
   constructor(dependencies: ClaudepServiceDependencies = {}) {
     this.paths = dependencies.paths ?? new ClaudepPaths();
     this.vault = dependencies.vault ?? new ClaudepVault(this.paths);
     this.keychain = dependencies.keychain ?? new ClaudepKeychain();
-    this.shadowHome = dependencies.shadowHome ?? new ClaudepShadowHome(this.paths, this.keychain);
+    this.desktopProfile = dependencies.desktopProfile ?? new ClaudepDesktopProfile(this.paths);
+    this.shadowHome =
+      dependencies.shadowHome ??
+      new ClaudepShadowHome(this.paths, this.keychain, {
+        claudeBinary: dependencies.claudeBinary,
+        desktopProfile: this.desktopProfile,
+      });
     const probe = dependencies.probe ?? new ClaudepQuotaProbe();
     this.backups = dependencies.backups ?? new ClaudepBackups(this.paths, this.keychain);
     this.quota =
@@ -60,7 +75,8 @@ export class ClaudepService {
       this.vault,
       this.keychain,
       this.shadowHome,
-      this.backups
+      this.backups,
+      { claudeBinary: dependencies.claudeBinary, desktopProfile: this.desktopProfile }
     );
     this.provisioning =
       dependencies.provisioning ??
@@ -70,7 +86,8 @@ export class ClaudepService {
         this.keychain,
         this.shadowHome,
         probe,
-        this.backups
+        this.backups,
+        dependencies.claudeBinary !== undefined ? { claudeBinary: dependencies.claudeBinary } : {}
       );
   }
 
@@ -168,10 +185,22 @@ export class ClaudepService {
 
     const currentGlobal = this.vault.getGlobalAccount();
     if (currentGlobal !== null && currentGlobal !== email) {
-      const activeBlob = this.keychain.readCredential(this.paths.realKeychain);
-      if (activeBlob !== null && ClaudepKeychain.hasUsableToken(activeBlob)) {
-        this.keychain.writeCredential(this.paths.shadowKeychain(currentGlobal), activeBlob);
-        this.backups.save(currentGlobal, activeBlob);
+      const realStateEmail = this.shadowHome.readOAuthAccount(
+        this.paths.realClaudeStatePath
+      )?.emailAddress;
+      const canonicalRealStateEmail =
+        typeof realStateEmail === 'string' && realStateEmail.trim().length > 0
+          ? this.paths.canonicalizeEmail(realStateEmail)
+          : null;
+      if (
+        canonicalRealStateEmail === null ||
+        canonicalRealStateEmail === this.paths.canonicalizeEmail(currentGlobal)
+      ) {
+        const activeBlob = this.keychain.readCredential(this.paths.realKeychain);
+        if (activeBlob !== null && ClaudepKeychain.hasUsableToken(activeBlob)) {
+          this.keychain.writeCredential(this.paths.shadowKeychain(currentGlobal), activeBlob);
+          this.backups.save(currentGlobal, activeBlob);
+        }
       }
     }
 
@@ -188,11 +217,14 @@ export class ClaudepService {
     }
     this.shadowHome.syncGlobalClaudeState(email);
     this.vault.setGlobalAccount(email);
+    const desktop = this.desktopProfile.switchGlobalDesktop(email, currentGlobal);
 
     return {
       success: true,
       action: 'print',
-      payload: `Global default is now ${email}. Claude Desktop and unwrapped claude pick this up on their next start.`,
+      payload: desktop.skippedBecauseRunning
+        ? `Global CLI default is now ${email}. ${desktop.message}`
+        : `Global default is now ${email}. Claude Desktop and unwrapped claude pick this up on their next start.`,
     };
   }
 
@@ -233,16 +265,27 @@ export class ClaudepService {
       return { success: false, message: resolved.error };
     }
     const email = resolved.email;
+    const desktopHealth = this.desktopProfile.inspect(email);
+    if (desktopHealth.status === 'linked' && this.desktopProfile.isAppRunning()) {
+      return {
+        success: false,
+        message: `Claude Desktop is currently running with ${email}'s profile; quit Claude Desktop before removing ${email}.`,
+      };
+    }
+
     const wasGlobal = this.vault.getGlobalAccount() === email;
     const scope = this.readScope();
     const clearedShell =
       scope.sessionAccount === email || process.env.CLAUDEP_HOME === this.paths.shadowHome(email);
 
     this.vault.removeAccount(email);
+    const replacement = this.vault.getGlobalAccount();
+    if (wasGlobal || desktopHealth.status === 'linked') {
+      this.desktopProfile.detachOrRelinkOnRemove(email, replacement);
+    }
     this.shadowHome.remove(email);
     this.backups.forget(email);
 
-    const replacement = this.vault.getGlobalAccount();
     if (wasGlobal && replacement !== null) {
       this.syncGlobal(replacement);
     }
@@ -263,6 +306,10 @@ export class ClaudepService {
 
   public inspectAccounts(): AccountHealth[] {
     return this.recovery.inspect();
+  }
+
+  public inspectEnvironment(): EnvironmentHealth {
+    return this.recovery.inspectEnvironment(this.vault.getGlobalAccount());
   }
 
   public repairAccounts(): RepairAction[] {

@@ -20,6 +20,7 @@ import { ClaudepQuotaService } from '../../../src/infrastructure/claudep/claudep
 import { ClaudepRecovery } from '../../../src/infrastructure/claudep/claudep-recovery';
 import { ClaudepService } from '../../../src/infrastructure/claudep/claudep-service';
 import { ClaudepShadowHome } from '../../../src/infrastructure/claudep/claudep-shadow-home';
+import { ClaudepDesktopProfile } from '../../../src/infrastructure/claudep/isolation/desktop-profile';
 
 export const FAKE_SECURITY = join(import.meta.dir, '..', '..', 'fixtures', 'fake-security.sh');
 export const FAKE_CLAUDE = join(import.meta.dir, '..', '..', 'fixtures', 'fake-claude-sign-in.sh');
@@ -145,6 +146,7 @@ export interface ClaudepHarness {
   backups: ClaudepBackups;
   provisioning: ClaudepProvisioning;
   recovery: ClaudepRecovery;
+  desktopProfile: ClaudepDesktopProfile;
   cleanup: () => void;
 }
 
@@ -153,6 +155,7 @@ export function buildHarness(
     claudeBinary?: string;
     fetchFn?: typeof fetch;
     psRunner?: () => string;
+    isAppRunning?: () => boolean;
   } = {}
 ): ClaudepHarness {
   const rootDir = mkdtempSync(join(tmpdir(), 'claudep-test-'));
@@ -162,23 +165,30 @@ export function buildHarness(
   mkdirSync(join(fakeHome, 'Library', 'Preferences'), { recursive: true, mode: 0o700 });
   mkdirSync(vaultRoot, { recursive: true, mode: 0o700 });
 
+  const claudeBinary = options.claudeBinary ?? FAKE_CLAUDE;
   const paths = new ClaudepPaths(fakeHome, vaultRoot);
   const vault = new ClaudepVault(paths);
   const keychain = new ClaudepKeychain(FAKE_SECURITY, 'test-user');
   keychain.createKeychain(paths.realKeychain, fakeHome);
-  const shadow = new ClaudepShadowHome(paths, keychain);
+  const desktopProfile = new ClaudepDesktopProfile(paths, {
+    isAppRunning: options.isAppRunning ?? (() => false),
+  });
+  const shadow = new ClaudepShadowHome(paths, keychain, { claudeBinary, desktopProfile });
   const probe = new StubProbe({
-    claudeBinary: options.claudeBinary ?? FAKE_CLAUDE,
+    claudeBinary,
     fetchFn: options.fetchFn,
     psRunner: options.psRunner,
   });
   const backups = new ClaudepBackups(paths, keychain);
   const quotaService = new ClaudepQuotaService(paths, vault, probe, keychain, backups);
   const provisioning = new ClaudepProvisioning(paths, vault, keychain, shadow, probe, backups, {
-    claudeBinary: options.claudeBinary ?? FAKE_CLAUDE,
+    claudeBinary,
     ttyPath: null,
   });
-  const recovery = new ClaudepRecovery(paths, vault, keychain, shadow, backups);
+  const recovery = new ClaudepRecovery(paths, vault, keychain, shadow, backups, {
+    claudeBinary,
+    desktopProfile,
+  });
   const service = new ClaudepService({
     paths,
     vault,
@@ -188,6 +198,8 @@ export function buildHarness(
     quota: quotaService,
     provisioning,
     backups,
+    desktopProfile,
+    claudeBinary,
   });
   const cli = new ClaudepCli(service);
 
@@ -206,6 +218,7 @@ export function buildHarness(
     backups,
     provisioning,
     recovery,
+    desktopProfile,
     cleanup: () => {
       rmSync(rootDir, { recursive: true, force: true });
     },

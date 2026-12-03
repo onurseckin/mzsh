@@ -3,17 +3,28 @@ import {
   existsSync,
   lstatSync,
   mkdirSync,
-  readdirSync,
   readFileSync,
-  readlinkSync,
-  renameSync,
   rmSync,
-  symlinkSync,
   writeFileSync,
 } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import type { ClaudepPaths } from '../../domain/claudep/claudep-paths';
+import {
+  readOwnerJsonSafe,
+  writeOwnerJsonAtomic,
+} from '../../domain/profile-switcher/owner-json-store';
 import type { ClaudepKeychain, SandboxKeychainReport } from './claudep-keychain';
+import { ClaudepDesktopProfile } from './isolation/desktop-profile';
+import { detectClaudeInstallMode, reconcileClaudeStateObject } from './isolation/install-health';
+import {
+  collectExcludedSymlinks,
+  collectStrayEntries,
+  isOwnDirectory,
+  linkSymlinkEntry,
+  mirrorSymlinkDirectory,
+  pruneBrokenSymlinks,
+  pruneExcludedSymlinks,
+} from './isolation/shadow-fs';
 
 export interface ClaudeOAuthAccountIdentity {
   accountUuid?: string;
@@ -55,112 +66,34 @@ function readJsonObject(filePath: string): Record<string, unknown> | null {
   }
 }
 
-function writeJsonAtomic(filePath: string, payload: Record<string, unknown>): void {
-  const parent = dirname(filePath);
-  if (!existsSync(parent)) {
-    mkdirSync(parent, { recursive: true, mode: 0o700 });
+function readJsonObjectForUpdate(filePath: string): Record<string, unknown> | null {
+  if (lstatSync(filePath, { throwIfNoEntry: false })?.isSymbolicLink()) {
+    return null;
   }
-  const suffix = `${Date.now()}.${Math.random().toString(36).slice(2, 8)}`;
-  const temporaryPath = `${filePath}.tmp.${suffix}`;
-  writeFileSync(temporaryPath, `${JSON.stringify(payload, null, 2)}\n`, {
-    encoding: 'utf8',
-    mode: 0o600,
-  });
-  chmodSync(temporaryPath, 0o600);
-  renameSync(temporaryPath, filePath);
-  chmodSync(filePath, 0o600);
+  const result = readOwnerJsonSafe(filePath);
+  return result.status === 'ok' ? asRecord(result.data) : null;
+}
+
+export interface ClaudepShadowHomeOptions {
+  readonly claudeBinary?: string;
+  readonly desktopProfile?: ClaudepDesktopProfile;
 }
 
 export class ClaudepShadowHome {
   private readonly paths: ClaudepPaths;
   private readonly keychain: ClaudepKeychain;
+  private readonly claudeBinary: string | undefined;
+  private readonly desktopProfile: ClaudepDesktopProfile;
 
-  constructor(paths: ClaudepPaths, keychain: ClaudepKeychain) {
+  constructor(
+    paths: ClaudepPaths,
+    keychain: ClaudepKeychain,
+    options: ClaudepShadowHomeOptions = {}
+  ) {
     this.paths = paths;
     this.keychain = keychain;
-  }
-
-  private static linkEntry(target: string, linkPath: string): boolean {
-    try {
-      const existing = lstatSync(linkPath, { throwIfNoEntry: false });
-      if (existing?.isSymbolicLink()) {
-        if (readlinkSync(linkPath) === target) {
-          return false;
-        }
-        rmSync(linkPath, { force: true });
-      } else if (existing) {
-        return false;
-      }
-      symlinkSync(target, linkPath);
-      return true;
-    } catch {
-      return false;
-    }
-  }
-
-  private static mirrorDirectory(
-    sourceDirectory: string,
-    targetDirectory: string,
-    shouldSkip: (entry: string) => boolean
-  ): void {
-    if (!existsSync(sourceDirectory)) {
-      return;
-    }
-    let entries: string[];
-    try {
-      entries = readdirSync(sourceDirectory);
-    } catch {
-      return;
-    }
-    for (const entry of entries) {
-      if (shouldSkip(entry)) {
-        continue;
-      }
-      ClaudepShadowHome.linkEntry(join(sourceDirectory, entry), join(targetDirectory, entry));
-    }
-  }
-
-  private static pruneExcludedSymlinks(
-    directory: string,
-    isExcluded: (entry: string) => boolean
-  ): void {
-    if (!existsSync(directory)) {
-      return;
-    }
-    let entries: string[];
-    try {
-      entries = readdirSync(directory);
-    } catch {
-      return;
-    }
-    for (const entry of entries) {
-      if (!isExcluded(entry)) {
-        continue;
-      }
-      const fullPath = join(directory, entry);
-      if (lstatSync(fullPath, { throwIfNoEntry: false })?.isSymbolicLink()) {
-        rmSync(fullPath, { force: true });
-      }
-    }
-  }
-
-  private static pruneBrokenSymlinks(directory: string): void {
-    if (!existsSync(directory)) {
-      return;
-    }
-    let entries: string[];
-    try {
-      entries = readdirSync(directory);
-    } catch {
-      return;
-    }
-    for (const entry of entries) {
-      const fullPath = join(directory, entry);
-      const stats = lstatSync(fullPath, { throwIfNoEntry: false });
-      if (stats?.isSymbolicLink() && !existsSync(fullPath)) {
-        rmSync(fullPath, { force: true });
-      }
-    }
+    this.claudeBinary = options.claudeBinary;
+    this.desktopProfile = options.desktopProfile ?? new ClaudepDesktopProfile(paths);
   }
 
   public buildClaudeFarm(targetClaudeDir: string): void {
@@ -169,23 +102,27 @@ export class ClaudepShadowHome {
       mkdirSync(join(this.paths.realClaudeDir, subdir), { recursive: true, mode: 0o700 });
     }
     const historyFile = join(this.paths.realClaudeDir, 'history.jsonl');
-    if (!existsSync(historyFile)) {
+    if (lstatSync(historyFile, { throwIfNoEntry: false }) === undefined) {
       writeFileSync(historyFile, '', { encoding: 'utf8', mode: 0o600 });
       chmodSync(historyFile, 0o600);
     }
 
+    if (lstatSync(targetClaudeDir, { throwIfNoEntry: false })?.isSymbolicLink()) {
+      rmSync(targetClaudeDir, { force: true });
+    }
     mkdirSync(targetClaudeDir, { recursive: true, mode: 0o700 });
     const excluded = new Set(this.paths.excludedClaudeEntries);
-    ClaudepShadowHome.pruneExcludedSymlinks(targetClaudeDir, (entry) => excluded.has(entry));
-    ClaudepShadowHome.mirrorDirectory(this.paths.realClaudeDir, targetClaudeDir, (entry) =>
+    pruneExcludedSymlinks(targetClaudeDir, (entry) => excluded.has(entry));
+    mirrorSymlinkDirectory(this.paths.realClaudeDir, targetClaudeDir, (entry) =>
       excluded.has(entry)
     );
-    ClaudepShadowHome.pruneBrokenSymlinks(targetClaudeDir);
+    pruneBrokenSymlinks(targetClaudeDir);
   }
 
   public buildFarm(home: string): void {
     const libraryDir = join(home, 'Library');
     const preferencesDir = join(libraryDir, 'Preferences');
+    const appSupportDir = join(libraryDir, 'Application Support');
     const keychainsDir = join(libraryDir, 'Keychains');
     const claudeDir = join(home, '.claude');
 
@@ -193,32 +130,46 @@ export class ClaudepShadowHome {
     const excludedHome = new Set(this.paths.excludedHomeEntries);
     const isExcludedHome = (entry: string): boolean =>
       excludedHome.has(entry) || entry.startsWith('.claude.json');
-    ClaudepShadowHome.pruneExcludedSymlinks(home, isExcludedHome);
+    pruneExcludedSymlinks(home, isExcludedHome);
+
+    // Prune excluded Library symlinks before ensuring child directories so stale
+    // symlinks (such as pre-existing `Library/Application Support`) are replaced
+    // with isolated real directories rather than left unlinked or shadowed.
+    mkdirSync(libraryDir, { recursive: true, mode: 0o700 });
+    const excludedLibrary = new Set(this.paths.excludedLibraryEntries);
+    pruneExcludedSymlinks(libraryDir, (entry) => excludedLibrary.has(entry));
 
     mkdirSync(preferencesDir, { recursive: true, mode: 0o700 });
+    mkdirSync(appSupportDir, { recursive: true, mode: 0o700 });
     mkdirSync(keychainsDir, { recursive: true, mode: 0o700 });
     mkdirSync(claudeDir, { recursive: true, mode: 0o700 });
 
-    const excludedLibrary = new Set(this.paths.excludedLibraryEntries);
-    ClaudepShadowHome.pruneExcludedSymlinks(libraryDir, (entry) => excludedLibrary.has(entry));
     const excludedPrefs = new Set(this.paths.excludedPreferenceEntries);
-    ClaudepShadowHome.pruneExcludedSymlinks(preferencesDir, (entry) => excludedPrefs.has(entry));
+    pruneExcludedSymlinks(preferencesDir, (entry) => excludedPrefs.has(entry));
+    const excludedAppSupport = new Set(this.paths.excludedApplicationSupportEntries);
+    pruneExcludedSymlinks(appSupportDir, (entry) => excludedAppSupport.has(entry));
 
-    ClaudepShadowHome.mirrorDirectory(this.paths.realHome, home, isExcludedHome);
-    ClaudepShadowHome.mirrorDirectory(join(this.paths.realHome, 'Library'), libraryDir, (entry) =>
+    mirrorSymlinkDirectory(this.paths.realHome, home, isExcludedHome);
+    mirrorSymlinkDirectory(join(this.paths.realHome, 'Library'), libraryDir, (entry) =>
       excludedLibrary.has(entry)
     );
-    ClaudepShadowHome.mirrorDirectory(
+    mirrorSymlinkDirectory(
       join(this.paths.realHome, 'Library', 'Preferences'),
       preferencesDir,
-      (entry) => excludedPrefs.has(entry)
+      (e) => excludedPrefs.has(e)
+    );
+    mirrorSymlinkDirectory(
+      join(this.paths.realHome, 'Library', 'Application Support'),
+      appSupportDir,
+      (entry) => excludedAppSupport.has(entry)
     );
 
     this.buildClaudeFarm(claudeDir);
 
-    ClaudepShadowHome.pruneBrokenSymlinks(home);
-    ClaudepShadowHome.pruneBrokenSymlinks(libraryDir);
-    ClaudepShadowHome.pruneBrokenSymlinks(preferencesDir);
+    pruneBrokenSymlinks(home);
+    pruneBrokenSymlinks(libraryDir);
+    pruneBrokenSymlinks(preferencesDir);
+    pruneBrokenSymlinks(appSupportDir);
   }
 
   public ensure(email: string, layered: boolean): SandboxKeychainReport {
@@ -226,6 +177,8 @@ export class ClaudepShadowHome {
     const keychainPath = this.paths.shadowKeychain(email);
 
     this.buildFarm(home);
+    const desktopDir = this.desktopProfile.ensureAccountDesktopDir(email);
+    linkSymlinkEntry(desktopDir, join(home, 'Library', 'Application Support', 'Claude'));
     this.syncClaudeState(email);
 
     return this.keychain.prepareSandbox(home, keychainPath, this.paths.realKeychain, layered);
@@ -233,9 +186,9 @@ export class ClaudepShadowHome {
 
   public syncClaudeState(email: string, oauthAccountOverride?: Record<string, unknown>): void {
     const canonicalEmail = this.paths.canonicalizeEmail(email);
-    const realState = readJsonObject(this.paths.realClaudeStatePath) ?? {};
+    const realState = readJsonObjectForUpdate(this.paths.realClaudeStatePath) ?? {};
     const shadowStatePath = this.paths.shadowClaudeStatePath(canonicalEmail);
-    const shadowState: Record<string, unknown> = readJsonObject(shadowStatePath) ?? {};
+    const shadowState: Record<string, unknown> = readJsonObjectForUpdate(shadowStatePath) ?? {};
 
     for (const key of SHARED_CLAUDE_STATE_KEYS) {
       if (realState[key] !== undefined) {
@@ -244,12 +197,14 @@ export class ClaudepShadowHome {
     }
 
     shadowState.hasCompletedOnboarding = true;
+    const installInfo = detectClaudeInstallMode({
+      claudeBinary: this.claudeBinary,
+      realHome: this.paths.realHome,
+    });
+    reconcileClaudeStateObject(shadowState, installInfo);
 
     if (oauthAccountOverride !== undefined) {
-      shadowState.oauthAccount = {
-        ...oauthAccountOverride,
-        emailAddress: canonicalEmail,
-      };
+      shadowState.oauthAccount = { ...oauthAccountOverride, emailAddress: canonicalEmail };
     } else {
       const existingOAuth = asRecord(shadowState.oauthAccount);
       const realOAuth = asRecord(realState.oauthAccount);
@@ -267,17 +222,22 @@ export class ClaudepShadowHome {
       }
     }
 
-    writeJsonAtomic(shadowStatePath, shadowState);
+    writeOwnerJsonAtomic(shadowStatePath, shadowState);
   }
 
   public syncGlobalClaudeState(email: string): void {
     const canonicalEmail = this.paths.canonicalizeEmail(email);
     const shadowState = readJsonObject(this.paths.shadowClaudeStatePath(canonicalEmail));
     const oauthAccount = asRecord(shadowState?.oauthAccount) ?? { emailAddress: canonicalEmail };
-    const realState = readJsonObject(this.paths.realClaudeStatePath) ?? {};
+    const realState = readJsonObjectForUpdate(this.paths.realClaudeStatePath) ?? {};
     realState.oauthAccount = oauthAccount;
     realState.hasCompletedOnboarding = true;
-    writeJsonAtomic(this.paths.realClaudeStatePath, realState);
+    const installInfo = detectClaudeInstallMode({
+      claudeBinary: this.claudeBinary,
+      realHome: this.paths.realHome,
+    });
+    reconcileClaudeStateObject(realState, installInfo);
+    writeOwnerJsonAtomic(this.paths.realClaudeStatePath, realState);
   }
 
   public readOAuthAccount(statePath: string): Record<string, unknown> | null {
@@ -304,63 +264,74 @@ export class ClaudepShadowHome {
 
   public staleExcludedSymlinks(email: string): string[] {
     const home = this.paths.shadowHome(email);
-    if (!existsSync(home)) {
+    if (!isOwnDirectory(home)) {
       return [];
     }
-    const excludedHome = new Set(this.paths.excludedHomeEntries);
-    const stale: string[] = [];
-    for (const entry of readdirSync(home)) {
-      if (!excludedHome.has(entry) && !entry.startsWith('.claude.json')) {
-        continue;
-      }
-      if (lstatSync(join(home, entry), { throwIfNoEntry: false })?.isSymbolicLink()) {
-        stale.push(entry);
-      }
-    }
-    return stale.sort();
+    const libraryDir = join(home, 'Library');
+    const hasOwnLibrary = isOwnDirectory(libraryDir);
+    return [
+      ...collectExcludedSymlinks(home, '', new Set(this.paths.excludedHomeEntries), '.claude.json'),
+      ...(hasOwnLibrary
+        ? [
+            ...collectExcludedSymlinks(
+              libraryDir,
+              'Library',
+              new Set(this.paths.excludedLibraryEntries)
+            ),
+            ...collectExcludedSymlinks(
+              join(libraryDir, 'Preferences'),
+              'Library/Preferences',
+              new Set(this.paths.excludedPreferenceEntries)
+            ),
+          ]
+        : []),
+      ...collectExcludedSymlinks(
+        this.paths.shadowClaudeDir(email),
+        '.claude',
+        new Set(this.paths.excludedClaudeEntries)
+      ),
+    ].sort();
   }
 
   public strayEntries(email: string): string[] {
     const home = this.paths.shadowHome(email);
-    if (!existsSync(home)) {
+    if (!isOwnDirectory(home)) {
       return [];
     }
-    const stray: string[] = [];
-
-    const checkDirectory = (
-      dirPath: string,
-      prefix: string,
-      allowedNonSymlinks: ReadonlySet<string>
-    ): void => {
-      if (!existsSync(dirPath)) {
-        return;
-      }
-      for (const entry of readdirSync(dirPath)) {
-        if (allowedNonSymlinks.has(entry) || entry.startsWith('.claude.json')) {
-          continue;
-        }
-        const entryPath = join(dirPath, entry);
-        const stats = lstatSync(entryPath, { throwIfNoEntry: false });
-        if (stats && !stats.isSymbolicLink()) {
-          stray.push(prefix.length > 0 ? `${prefix}/${entry}` : entry);
-        }
-      }
-    };
-
-    checkDirectory(home, '', new Set(['Library', '.claude', '.claude.json']));
-    checkDirectory(join(home, 'Library'), 'Library', new Set(this.paths.excludedLibraryEntries));
-    checkDirectory(
-      join(home, 'Library', 'Preferences'),
-      'Library/Preferences',
-      new Set(this.paths.excludedPreferenceEntries)
-    );
-    checkDirectory(
-      this.paths.shadowClaudeDir(email),
-      '.claude',
-      new Set(this.paths.excludedClaudeEntries)
-    );
-
-    return stray;
+    const libraryDir = join(home, 'Library');
+    const hasOwnLibrary = isOwnDirectory(libraryDir);
+    return [
+      ...collectStrayEntries(
+        home,
+        '',
+        new Set(['Library', '.claude', '.claude.json']),
+        '.claude.json'
+      ),
+      ...(hasOwnLibrary
+        ? [
+            ...collectStrayEntries(
+              libraryDir,
+              'Library',
+              new Set(this.paths.excludedLibraryEntries)
+            ),
+            ...collectStrayEntries(
+              join(libraryDir, 'Preferences'),
+              'Library/Preferences',
+              new Set(this.paths.excludedPreferenceEntries)
+            ),
+            ...collectStrayEntries(
+              join(libraryDir, 'Application Support'),
+              'Library/Application Support',
+              new Set(this.paths.excludedApplicationSupportEntries)
+            ),
+          ]
+        : []),
+      ...collectStrayEntries(
+        this.paths.shadowClaudeDir(email),
+        '.claude',
+        new Set(this.paths.excludedClaudeEntries)
+      ),
+    ];
   }
 
   public remove(email: string): void {
